@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"time"
@@ -30,6 +31,45 @@ func (e AdjustmentDirection) Valid() bool {
 	case In:
 		return true
 	case Out:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AdminOrderOrigin.
+const (
+	AdminOrderOriginBalcao   AdminOrderOrigin = "balcao"
+	AdminOrderOriginTelefone AdminOrderOrigin = "telefone"
+	AdminOrderOriginWhatsapp AdminOrderOrigin = "whatsapp"
+)
+
+// Valid indicates whether the value is a known member of the AdminOrderOrigin enum.
+func (e AdminOrderOrigin) Valid() bool {
+	switch e {
+	case AdminOrderOriginBalcao:
+		return true
+	case AdminOrderOriginTelefone:
+		return true
+	case AdminOrderOriginWhatsapp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CancelStockAction.
+const (
+	Loss    CancelStockAction = "loss"
+	Restock CancelStockAction = "restock"
+)
+
+// Valid indicates whether the value is a known member of the CancelStockAction enum.
+func (e CancelStockAction) Valid() bool {
+	switch e {
+	case Loss:
+		return true
+	case Restock:
 		return true
 	default:
 		return false
@@ -141,6 +181,114 @@ func (e MaterialInputUnit) Valid() bool {
 	}
 }
 
+// Defines values for OrderOrigin.
+const (
+	OrderOriginBalcao   OrderOrigin = "balcao"
+	OrderOriginTelefone OrderOrigin = "telefone"
+	OrderOriginWeb      OrderOrigin = "web"
+	OrderOriginWhatsapp OrderOrigin = "whatsapp"
+)
+
+// Valid indicates whether the value is a known member of the OrderOrigin enum.
+func (e OrderOrigin) Valid() bool {
+	switch e {
+	case OrderOriginBalcao:
+		return true
+	case OrderOriginTelefone:
+		return true
+	case OrderOriginWeb:
+		return true
+	case OrderOriginWhatsapp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderStatus.
+const (
+	OrderStatusCancelado       OrderStatus = "cancelado"
+	OrderStatusConfirmado      OrderStatus = "confirmado"
+	OrderStatusEmPreparo       OrderStatus = "em_preparo"
+	OrderStatusEntregue        OrderStatus = "entregue"
+	OrderStatusNovo            OrderStatus = "novo"
+	OrderStatusPronto          OrderStatus = "pronto"
+	OrderStatusRetirado        OrderStatus = "retirado"
+	OrderStatusSaiuParaEntrega OrderStatus = "saiu_para_entrega"
+)
+
+// Valid indicates whether the value is a known member of the OrderStatus enum.
+func (e OrderStatus) Valid() bool {
+	switch e {
+	case OrderStatusCancelado:
+		return true
+	case OrderStatusConfirmado:
+		return true
+	case OrderStatusEmPreparo:
+		return true
+	case OrderStatusEntregue:
+		return true
+	case OrderStatusNovo:
+		return true
+	case OrderStatusPronto:
+		return true
+	case OrderStatusRetirado:
+		return true
+	case OrderStatusSaiuParaEntrega:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderTransitionTargetStatus.
+const (
+	OrderTransitionTargetStatusConfirmado      OrderTransitionTargetStatus = "confirmado"
+	OrderTransitionTargetStatusEmPreparo       OrderTransitionTargetStatus = "em_preparo"
+	OrderTransitionTargetStatusEntregue        OrderTransitionTargetStatus = "entregue"
+	OrderTransitionTargetStatusPronto          OrderTransitionTargetStatus = "pronto"
+	OrderTransitionTargetStatusRetirado        OrderTransitionTargetStatus = "retirado"
+	OrderTransitionTargetStatusSaiuParaEntrega OrderTransitionTargetStatus = "saiu_para_entrega"
+)
+
+// Valid indicates whether the value is a known member of the OrderTransitionTargetStatus enum.
+func (e OrderTransitionTargetStatus) Valid() bool {
+	switch e {
+	case OrderTransitionTargetStatusConfirmado:
+		return true
+	case OrderTransitionTargetStatusEmPreparo:
+		return true
+	case OrderTransitionTargetStatusEntregue:
+		return true
+	case OrderTransitionTargetStatusPronto:
+		return true
+	case OrderTransitionTargetStatusRetirado:
+		return true
+	case OrderTransitionTargetStatusSaiuParaEntrega:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OrderType.
+const (
+	Entrega  OrderType = "entrega"
+	Retirada OrderType = "retirada"
+)
+
+// Valid indicates whether the value is a known member of the OrderType enum.
+func (e OrderType) Valid() bool {
+	switch e {
+	case Entrega:
+		return true
+	case Retirada:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for PaymentMethod.
 const (
 	CartaoEntrega     PaymentMethod = "cartao_entrega"
@@ -159,6 +307,30 @@ func (e PaymentMethod) Valid() bool {
 	case PagamentoRetirada:
 		return true
 	case PixOnline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PaymentStatus.
+const (
+	Expirado    PaymentStatus = "expirado"
+	Pago        PaymentStatus = "pago"
+	Pendente    PaymentStatus = "pendente"
+	Reembolsado PaymentStatus = "reembolsado"
+)
+
+// Valid indicates whether the value is a known member of the PaymentStatus enum.
+func (e PaymentStatus) Valid() bool {
+	switch e {
+	case Expirado:
+		return true
+	case Pago:
+		return true
+	case Pendente:
+		return true
+	case Reembolsado:
 		return true
 	default:
 		return false
@@ -282,6 +454,21 @@ func (e UserRole) Valid() bool {
 // AdjustmentDirection Example: in
 type AdjustmentDirection string
 
+// AdminOrderOrigin Example: balcao
+type AdminOrderOrigin string
+
+// CancelOrderRequest defines model for CancelOrderRequest.
+type CancelOrderRequest struct {
+	// Reason Example: Solicitado pelo cliente
+	Reason *string `json:"reason,omitempty"`
+
+	// StockAction Example: restock
+	StockAction *CancelStockAction `json:"stock_action,omitempty"`
+}
+
+// CancelStockAction Example: restock
+type CancelStockAction string
+
 // CategoryResponse defines model for CategoryResponse.
 type CategoryResponse struct {
 	// Active Example: true
@@ -298,6 +485,34 @@ type CategoryResponse struct {
 	// SortOrder Example: 1
 	SortOrder int       `json:"sort_order"`
 	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// CreateAdminOrderRequest defines model for CreateAdminOrderRequest.
+type CreateAdminOrderRequest struct {
+	ChangeForCents *int64              `json:"change_for_cents,omitempty"`
+	CustomerEmail  *string             `json:"customer_email,omitempty"`
+	CustomerId     *openapi_types.UUID `json:"customer_id,omitempty"`
+
+	// CustomerName Example: Cliente Balcão
+	CustomerName string `json:"customer_name"`
+
+	// CustomerPhone Example: 11999998888
+	CustomerPhone    *string                  `json:"customer_phone,omitempty"`
+	DeliveryAddress  *OrderDeliveryAddress    `json:"delivery_address,omitempty"`
+	DeliveryFeeCents *int64                   `json:"delivery_fee_cents,omitempty"`
+	DiscountCents    *int64                   `json:"discount_cents,omitempty"`
+	Items            []CreateOrderItemRequest `json:"items"`
+	Notes            *string                  `json:"notes,omitempty"`
+
+	// Origin Example: balcao
+	Origin AdminOrderOrigin `json:"origin"`
+
+	// PaymentMethod Example: pix_online
+	PaymentMethod PaymentMethod `json:"payment_method"`
+	ScheduledFor  *time.Time    `json:"scheduled_for,omitempty"`
+
+	// Type Example: entrega
+	Type OrderType `json:"type"`
 }
 
 // CreateCategoryRequest defines model for CreateCategoryRequest.
@@ -333,6 +548,16 @@ type CreateMaterialRequest struct {
 	Unit MaterialInputUnit `json:"unit"`
 }
 
+// CreateOrderItemRequest defines model for CreateOrderItemRequest.
+type CreateOrderItemRequest struct {
+	// Notes Example: Sem granulado extra
+	Notes            *string            `json:"notes,omitempty"`
+	ProductVariantId openapi_types.UUID `json:"product_variant_id"`
+
+	// Quantity Example: 2
+	Quantity int `json:"quantity"`
+}
+
 // CreateProductRequest defines model for CreateProductRequest.
 type CreateProductRequest struct {
 	Active          *bool              `json:"active,omitempty"`
@@ -357,6 +582,37 @@ type CreateProductionBatchRequest struct {
 
 	// QuantityProduced Example: 10
 	QuantityProduced int `json:"quantity_produced"`
+}
+
+// CreatePublicOrderRequest defines model for CreatePublicOrderRequest.
+type CreatePublicOrderRequest struct {
+	// ChangeForCents Valor em centavos para cálculo de troco (permitido apenas quando payment_method = dinheiro_entrega)
+	//
+	// Example: 10000
+	ChangeForCents *int64 `json:"change_for_cents,omitempty"`
+
+	// CustomerEmail Example: ana@exemplo.com
+	CustomerEmail *string `json:"customer_email,omitempty"`
+
+	// CustomerName Example: Ana Souza
+	CustomerName string `json:"customer_name"`
+
+	// CustomerPhone Example: 11999998888
+	CustomerPhone   string                   `json:"customer_phone"`
+	DeliveryAddress *OrderDeliveryAddress    `json:"delivery_address,omitempty"`
+	Items           []CreateOrderItemRequest `json:"items"`
+
+	// Notes Example: Entregar na portaria
+	Notes *string `json:"notes,omitempty"`
+
+	// PaymentMethod Example: pix_online
+	PaymentMethod PaymentMethod `json:"payment_method"`
+
+	// ScheduledFor Data/hora desejada para agendamento (exige allow_scheduling=true quando loja fechada)
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+
+	// Type Example: entrega
+	Type OrderType `json:"type"`
 }
 
 // CreateStockMovementRequest Regras condicionais — entrada_compra aceita apenas target_type=material e exige total_cost_cents; ajuste exige adjustment_direction (in ou out); perda é sempre saída.
@@ -580,6 +836,105 @@ type OpeningHours struct {
 	Wednesday DaySchedule `json:"wednesday"`
 }
 
+// OrderDeliveryAddress defines model for OrderDeliveryAddress.
+type OrderDeliveryAddress struct {
+	// City Example: São Paulo
+	City string `json:"city"`
+
+	// Complement Example: Apto 42
+	Complement *string `json:"complement,omitempty"`
+
+	// Neighborhood Example: Centro
+	Neighborhood string `json:"neighborhood"`
+
+	// Number Example: 123
+	Number string `json:"number"`
+
+	// Reference Example: Próximo à praça
+	Reference *string `json:"reference,omitempty"`
+
+	// State Example: SP
+	State string `json:"state"`
+
+	// Street Example: Rua das Flores
+	Street string `json:"street"`
+
+	// ZipCode Example: 01001-000
+	ZipCode string `json:"zip_code"`
+}
+
+// OrderItemResponse defines model for OrderItemResponse.
+type OrderItemResponse struct {
+	Id               openapi_types.UUID `json:"id"`
+	LineTotalCents   int64              `json:"line_total_cents"`
+	Notes            string             `json:"notes"`
+	PriceCents       int64              `json:"price_cents"`
+	ProductId        openapi_types.UUID `json:"product_id"`
+	ProductName      string             `json:"product_name"`
+	ProductVariantId openapi_types.UUID `json:"product_variant_id"`
+	Quantity         int                `json:"quantity"`
+
+	// ServiceType Example: pronta_entrega
+	ServiceType           ServiceType `json:"service_type"`
+	UnitCostSnapshotCents int64       `json:"unit_cost_snapshot_cents"`
+	VariantName           string      `json:"variant_name"`
+}
+
+// OrderOrigin Example: web
+type OrderOrigin string
+
+// OrderResponse defines model for OrderResponse.
+type OrderResponse struct {
+	CancellationReason string                `json:"cancellation_reason"`
+	CancelledAt        *time.Time            `json:"cancelled_at,omitempty"`
+	ChangeForCents     *int64                `json:"change_for_cents,omitempty"`
+	ConfirmedAt        *time.Time            `json:"confirmed_at,omitempty"`
+	CreatedAt          time.Time             `json:"created_at"`
+	CreatedBy          *openapi_types.UUID   `json:"created_by,omitempty"`
+	CustomerEmail      string                `json:"customer_email"`
+	CustomerId         *openapi_types.UUID   `json:"customer_id,omitempty"`
+	CustomerName       string                `json:"customer_name"`
+	CustomerPhone      string                `json:"customer_phone"`
+	DeliveryAddress    *OrderDeliveryAddress `json:"delivery_address,omitempty"`
+	DeliveryFeeCents   int64                 `json:"delivery_fee_cents"`
+	DiscountCents      int64                 `json:"discount_cents"`
+	Id                 openapi_types.UUID    `json:"id"`
+	Items              []OrderItemResponse   `json:"items"`
+	LowStockAlerts     []StockAlertItem      `json:"low_stock_alerts"`
+	Notes              string                `json:"notes"`
+	OrderNumber        int64                 `json:"order_number"`
+
+	// Origin Example: web
+	Origin OrderOrigin `json:"origin"`
+
+	// PaymentMethod Example: pix_online
+	PaymentMethod PaymentMethod `json:"payment_method"`
+
+	// PaymentStatus Example: pendente
+	PaymentStatus        PaymentStatus `json:"payment_status"`
+	PublicToken          string        `json:"public_token"`
+	ReservationExpiresAt *time.Time    `json:"reservation_expires_at,omitempty"`
+	ScheduledFor         *time.Time    `json:"scheduled_for,omitempty"`
+
+	// Status Example: novo
+	Status        OrderStatus `json:"status"`
+	SubtotalCents int64       `json:"subtotal_cents"`
+	TotalCents    int64       `json:"total_cents"`
+
+	// Type Example: entrega
+	Type      OrderType `json:"type"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// OrderStatus Example: novo
+type OrderStatus string
+
+// OrderTransitionTargetStatus Example: confirmado
+type OrderTransitionTargetStatus string
+
+// OrderType Example: entrega
+type OrderType string
+
 // PaginatedCategoriesResponse defines model for PaginatedCategoriesResponse.
 type PaginatedCategoriesResponse struct {
 	Data []CategoryResponse `json:"data"`
@@ -590,6 +945,12 @@ type PaginatedCategoriesResponse struct {
 type PaginatedMaterialsResponse struct {
 	Data []MaterialResponse `json:"data"`
 	Meta PaginationMeta     `json:"meta"`
+}
+
+// PaginatedOrdersResponse defines model for PaginatedOrdersResponse.
+type PaginatedOrdersResponse struct {
+	Data []OrderResponse `json:"data"`
+	Meta PaginationMeta  `json:"meta"`
 }
 
 // PaginatedProductionBatchesResponse defines model for PaginatedProductionBatchesResponse.
@@ -645,6 +1006,9 @@ type PaginationMeta struct {
 
 // PaymentMethod Example: pix_online
 type PaymentMethod string
+
+// PaymentStatus Example: pendente
+type PaymentStatus string
 
 // ProductResponse defines model for ProductResponse.
 type ProductResponse struct {
@@ -746,6 +1110,62 @@ type PublicMenuCategory struct {
 // PublicMenuResponse defines model for PublicMenuResponse.
 type PublicMenuResponse struct {
 	Categories []PublicMenuCategory `json:"categories"`
+}
+
+// PublicOrderItemResponse defines model for PublicOrderItemResponse.
+type PublicOrderItemResponse struct {
+	Id               openapi_types.UUID `json:"id"`
+	LineTotalCents   int64              `json:"line_total_cents"`
+	Notes            string             `json:"notes"`
+	PriceCents       int64              `json:"price_cents"`
+	ProductId        openapi_types.UUID `json:"product_id"`
+	ProductName      string             `json:"product_name"`
+	ProductVariantId openapi_types.UUID `json:"product_variant_id"`
+	Quantity         int                `json:"quantity"`
+
+	// ServiceType Example: pronta_entrega
+	ServiceType ServiceType `json:"service_type"`
+	VariantName string      `json:"variant_name"`
+}
+
+// PublicOrderResponse defines model for PublicOrderResponse.
+type PublicOrderResponse struct {
+	CancellationReason string                    `json:"cancellation_reason"`
+	CancelledAt        *time.Time                `json:"cancelled_at,omitempty"`
+	ChangeForCents     *int64                    `json:"change_for_cents,omitempty"`
+	ConfirmedAt        *time.Time                `json:"confirmed_at,omitempty"`
+	CreatedAt          time.Time                 `json:"created_at"`
+	CustomerName       string                    `json:"customer_name"`
+	DeliveryAddress    *OrderDeliveryAddress     `json:"delivery_address,omitempty"`
+	DeliveryFeeCents   int64                     `json:"delivery_fee_cents"`
+	DiscountCents      int64                     `json:"discount_cents"`
+	Id                 openapi_types.UUID        `json:"id"`
+	Items              []PublicOrderItemResponse `json:"items"`
+	Notes              string                    `json:"notes"`
+
+	// OrderNumber Example: 1001
+	OrderNumber int64 `json:"order_number"`
+
+	// Origin Example: web
+	Origin OrderOrigin `json:"origin"`
+
+	// PaymentMethod Example: pix_online
+	PaymentMethod PaymentMethod `json:"payment_method"`
+
+	// PaymentStatus Example: pendente
+	PaymentStatus        PaymentStatus `json:"payment_status"`
+	PublicToken          string        `json:"public_token"`
+	ReservationExpiresAt *time.Time    `json:"reservation_expires_at,omitempty"`
+	ScheduledFor         *time.Time    `json:"scheduled_for,omitempty"`
+
+	// Status Example: novo
+	Status        OrderStatus `json:"status"`
+	SubtotalCents int64       `json:"subtotal_cents"`
+	TotalCents    int64       `json:"total_cents"`
+
+	// Type Example: entrega
+	Type      OrderType `json:"type"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // PublicProductResponse defines model for PublicProductResponse.
@@ -1009,6 +1429,15 @@ type UpdateMaterialRequest struct {
 	Unit *MaterialInputUnit `json:"unit,omitempty"`
 }
 
+// UpdateOrderStatusRequest defines model for UpdateOrderStatusRequest.
+type UpdateOrderStatusRequest struct {
+	// MarkPaid Opcional; quando true marca payment_status = pago na transição (ex. pagamento recebido no balcão)
+	MarkPaid *bool `json:"mark_paid,omitempty"`
+
+	// Status Example: confirmado
+	Status OrderTransitionTargetStatus `json:"status"`
+}
+
 // UpdateProductRequest defines model for UpdateProductRequest.
 type UpdateProductRequest struct {
 	Active          *bool               `json:"active,omitempty"`
@@ -1135,6 +1564,22 @@ type AdminListMaterialsParams struct {
 	Search       *string             `form:"search,omitempty" json:"search,omitempty"`
 }
 
+// AdminListOrdersParams defines parameters for AdminListOrders.
+type AdminListOrdersParams struct {
+	Page          *int           `form:"page,omitempty" json:"page,omitempty"`
+	PageSize      *int           `form:"page_size,omitempty" json:"page_size,omitempty"`
+	Status        *OrderStatus   `form:"status,omitempty" json:"status,omitempty"`
+	Origin        *OrderOrigin   `form:"origin,omitempty" json:"origin,omitempty"`
+	PaymentMethod *PaymentMethod `form:"payment_method,omitempty" json:"payment_method,omitempty"`
+	PaymentStatus *PaymentStatus `form:"payment_status,omitempty" json:"payment_status,omitempty"`
+
+	// From Data/hora inicial (RFC3339) para filtro por created_at >= from
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Data/hora final (RFC3339) para filtro por created_at <= to
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+}
+
 // AdminListProductionBatchesParams defines parameters for AdminListProductionBatches.
 type AdminListProductionBatchesParams struct {
 	Page             *int                `form:"page,omitempty" json:"page,omitempty"`
@@ -1218,6 +1663,18 @@ type PublicGetMenuParams struct {
 	FeaturedOnly *bool `form:"featured_only,omitempty" json:"featured_only,omitempty"`
 }
 
+// PublicCreateOrderParams defines parameters for PublicCreateOrder.
+type PublicCreateOrderParams struct {
+	// IdempotencyKey Chave única de idempotência fornecida pelo cliente para evitar pedidos duplicados
+	IdempotencyKey string `json:"Idempotency-Key"`
+}
+
+// PublicGetOrderParams defines parameters for PublicGetOrder.
+type PublicGetOrderParams struct {
+	// Token Token secreto público de acompanhamento (public_token)
+	Token string `form:"token" json:"token"`
+}
+
 // AdminLoginJSONRequestBody defines body for AdminLogin for application/json ContentType.
 type AdminLoginJSONRequestBody = LoginRequest
 
@@ -1238,6 +1695,15 @@ type AdminCreateMaterialJSONRequestBody = CreateMaterialRequest
 
 // AdminUpdateMaterialJSONRequestBody defines body for AdminUpdateMaterial for application/json ContentType.
 type AdminUpdateMaterialJSONRequestBody = UpdateMaterialRequest
+
+// AdminCreateOrderJSONRequestBody defines body for AdminCreateOrder for application/json ContentType.
+type AdminCreateOrderJSONRequestBody = CreateAdminOrderRequest
+
+// AdminCancelOrderJSONRequestBody defines body for AdminCancelOrder for application/json ContentType.
+type AdminCancelOrderJSONRequestBody = CancelOrderRequest
+
+// AdminUpdateOrderStatusJSONRequestBody defines body for AdminUpdateOrderStatus for application/json ContentType.
+type AdminUpdateOrderStatusJSONRequestBody = UpdateOrderStatusRequest
 
 // AdminCreateProductionBatchJSONRequestBody defines body for AdminCreateProductionBatch for application/json ContentType.
 type AdminCreateProductionBatchJSONRequestBody = CreateProductionBatchRequest
@@ -1277,6 +1743,9 @@ type AdminCreateUserJSONRequestBody = CreateUserRequest
 
 // AdminUpdateUserJSONRequestBody defines body for AdminUpdateUser for application/json ContentType.
 type AdminUpdateUserJSONRequestBody = UpdateUserRequest
+
+// PublicCreateOrderJSONRequestBody defines body for PublicCreateOrder for application/json ContentType.
+type PublicCreateOrderJSONRequestBody = CreatePublicOrderRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
@@ -1322,6 +1791,24 @@ type ServerInterface interface {
 	// AdminUpdateMaterial Atualiza dados cadastrais e estoque mínimo de um material
 	// (PATCH /api/v1/admin/materials/{id})
 	AdminUpdateMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminListOrders Lista pedidos administrativos com paginação e filtros
+	// (GET /api/v1/admin/orders)
+	AdminListOrders(w http.ResponseWriter, r *http.Request, params AdminListOrdersParams)
+	// AdminCreateOrder Cria um novo pedido interno via balcão, telefone ou WhatsApp
+	// (POST /api/v1/admin/orders)
+	AdminCreateOrder(w http.ResponseWriter, r *http.Request)
+	// AdminStreamOrders Stream Server-Sent Events (SSE) de eventos de pedidos e alertas de estoque em tempo real
+	// (GET /api/v1/admin/orders/stream)
+	AdminStreamOrders(w http.ResponseWriter, r *http.Request)
+	// AdminGetOrder Retorna detalhes administrativos completos de um pedido
+	// (GET /api/v1/admin/orders/{id})
+	AdminGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminCancelOrder Cancela um pedido não terminal liberando reserva ou estornando/descartando estoque
+	// (POST /api/v1/admin/orders/{id}/cancel)
+	AdminCancelOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminUpdateOrderStatus Avança o status do pedido conforme a máquina de estados
+	// (PATCH /api/v1/admin/orders/{id}/status)
+	AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// AdminListProductionBatches Lista lotes de produção registrados (mais recentes primeiro)
 	// (GET /api/v1/admin/production/batches)
 	AdminListProductionBatches(w http.ResponseWriter, r *http.Request, params AdminListProductionBatchesParams)
@@ -1415,6 +1902,12 @@ type ServerInterface interface {
 	// PublicGetMenu Retorna o cardápio público organizado por categorias e produtos com variantes disponíveis
 	// (GET /api/v1/public/menu)
 	PublicGetMenu(w http.ResponseWriter, r *http.Request, params PublicGetMenuParams)
+	// PublicCreateOrder Cria um novo pedido público com reserva de estoque e idempotência
+	// (POST /api/v1/public/orders)
+	PublicCreateOrder(w http.ResponseWriter, r *http.Request, params PublicCreateOrderParams)
+	// PublicGetOrder Consulta o acompanhamento público de um pedido via public_token
+	// (GET /api/v1/public/orders/{id})
+	PublicGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicGetOrderParams)
 	// PublicGetProduct Retorna detalhes públicos de um produto ativo por slug ou UUID
 	// (GET /api/v1/public/products/{slugOrId})
 	PublicGetProduct(w http.ResponseWriter, r *http.Request, slugOrId string)
@@ -1511,6 +2004,42 @@ func (_ Unimplemented) AdminGetMaterial(w http.ResponseWriter, r *http.Request, 
 // AdminUpdateMaterial Atualiza dados cadastrais e estoque mínimo de um material
 // (PATCH /api/v1/admin/materials/{id})
 func (_ Unimplemented) AdminUpdateMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListOrders Lista pedidos administrativos com paginação e filtros
+// (GET /api/v1/admin/orders)
+func (_ Unimplemented) AdminListOrders(w http.ResponseWriter, r *http.Request, params AdminListOrdersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminCreateOrder Cria um novo pedido interno via balcão, telefone ou WhatsApp
+// (POST /api/v1/admin/orders)
+func (_ Unimplemented) AdminCreateOrder(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminStreamOrders Stream Server-Sent Events (SSE) de eventos de pedidos e alertas de estoque em tempo real
+// (GET /api/v1/admin/orders/stream)
+func (_ Unimplemented) AdminStreamOrders(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminGetOrder Retorna detalhes administrativos completos de um pedido
+// (GET /api/v1/admin/orders/{id})
+func (_ Unimplemented) AdminGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminCancelOrder Cancela um pedido não terminal liberando reserva ou estornando/descartando estoque
+// (POST /api/v1/admin/orders/{id}/cancel)
+func (_ Unimplemented) AdminCancelOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminUpdateOrderStatus Avança o status do pedido conforme a máquina de estados
+// (PATCH /api/v1/admin/orders/{id}/status)
+func (_ Unimplemented) AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1697,6 +2226,18 @@ func (_ Unimplemented) AdminUpdateUser(w http.ResponseWriter, r *http.Request, i
 // PublicGetMenu Retorna o cardápio público organizado por categorias e produtos com variantes disponíveis
 // (GET /api/v1/public/menu)
 func (_ Unimplemented) PublicGetMenu(w http.ResponseWriter, r *http.Request, params PublicGetMenuParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PublicCreateOrder Cria um novo pedido público com reserva de estoque e idempotência
+// (POST /api/v1/public/orders)
+func (_ Unimplemented) PublicCreateOrder(w http.ResponseWriter, r *http.Request, params PublicCreateOrderParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PublicGetOrder Consulta o acompanhamento público de um pedido via public_token
+// (GET /api/v1/public/orders/{id})
+func (_ Unimplemented) PublicGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicGetOrderParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -2115,6 +2656,236 @@ func (siw *ServerInterfaceWrapper) AdminUpdateMaterial(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminUpdateMaterial(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListOrders operation middleware
+func (siw *ServerInterfaceWrapper) AdminListOrders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListOrdersParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_size", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_size", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "origin" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "origin", r.URL.Query(), &params.Origin, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "origin"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "origin", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "payment_method" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "payment_method", r.URL.Query(), &params.PaymentMethod, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "payment_method"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "payment_method", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "payment_status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "payment_status", r.URL.Query(), &params.PaymentStatus, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "payment_status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "payment_status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListOrders(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateOrder operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateOrder(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateOrder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminStreamOrders operation middleware
+func (siw *ServerInterfaceWrapper) AdminStreamOrders(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminStreamOrders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetOrder operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetOrder(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCancelOrder operation middleware
+func (siw *ServerInterfaceWrapper) AdminCancelOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCancelOrder(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateOrderStatus operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateOrderStatus(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3203,6 +3974,93 @@ func (siw *ServerInterfaceWrapper) PublicGetMenu(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// PublicCreateOrder operation middleware
+func (siw *ServerInterfaceWrapper) PublicCreateOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PublicCreateOrderParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublicCreateOrder(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PublicGetOrder operation middleware
+func (siw *ServerInterfaceWrapper) PublicGetOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PublicGetOrderParams
+
+	// ------------- Required query parameter "token" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "token", r.URL.Query(), &params.Token, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "token"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublicGetOrder(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PublicGetProduct operation middleware
 func (siw *ServerInterfaceWrapper) PublicGetProduct(w http.ResponseWriter, r *http.Request) {
 
@@ -3513,6 +4371,30 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/admin/stock/alerts", wrapper.AdminListStockAlerts)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/public/orders", wrapper.PublicCreateOrder)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/public/orders/{id}", wrapper.PublicGetOrder)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/orders", wrapper.AdminListOrders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/orders", wrapper.AdminCreateOrder)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/orders/stream", wrapper.AdminStreamOrders)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/orders/{id}", wrapper.AdminGetOrder)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/admin/orders/{id}/status", wrapper.AdminUpdateOrderStatus)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/orders/{id}/cancel", wrapper.AdminCancelOrder)
 	})
 
 	return r
@@ -4456,6 +5338,490 @@ func (response AdminUpdateMaterial404JSONResponse) VisitAdminUpdateMaterialRespo
 type AdminUpdateMaterial409JSONResponse ErrorResponse
 
 func (response AdminUpdateMaterial409JSONResponse) VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOrdersRequestObject struct {
+	Params AdminListOrdersParams
+}
+
+type AdminListOrdersResponseObject interface {
+	VisitAdminListOrdersResponse(w http.ResponseWriter) error
+}
+
+type AdminListOrders200JSONResponse PaginatedOrdersResponse
+
+func (response AdminListOrders200JSONResponse) VisitAdminListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOrders400JSONResponse ErrorResponse
+
+func (response AdminListOrders400JSONResponse) VisitAdminListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOrders401JSONResponse ErrorResponse
+
+func (response AdminListOrders401JSONResponse) VisitAdminListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListOrders403JSONResponse ErrorResponse
+
+func (response AdminListOrders403JSONResponse) VisitAdminListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateOrderRequestObject struct {
+	Body *AdminCreateOrderJSONRequestBody
+}
+
+type AdminCreateOrderResponseObject interface {
+	VisitAdminCreateOrderResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateOrder201JSONResponse OrderResponse
+
+func (response AdminCreateOrder201JSONResponse) VisitAdminCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateOrder400JSONResponse ErrorResponse
+
+func (response AdminCreateOrder400JSONResponse) VisitAdminCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateOrder401JSONResponse ErrorResponse
+
+func (response AdminCreateOrder401JSONResponse) VisitAdminCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateOrder403JSONResponse ErrorResponse
+
+func (response AdminCreateOrder403JSONResponse) VisitAdminCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateOrder404JSONResponse ErrorResponse
+
+func (response AdminCreateOrder404JSONResponse) VisitAdminCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateOrder409JSONResponse ErrorResponse
+
+func (response AdminCreateOrder409JSONResponse) VisitAdminCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminStreamOrdersRequestObject struct {
+}
+
+type AdminStreamOrdersResponseObject interface {
+	VisitAdminStreamOrdersResponse(w http.ResponseWriter) error
+}
+
+type AdminStreamOrders200TexteventStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response AdminStreamOrders200TexteventStreamResponse) VisitAdminStreamOrdersResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type AdminStreamOrders401JSONResponse ErrorResponse
+
+func (response AdminStreamOrders401JSONResponse) VisitAdminStreamOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminStreamOrders403JSONResponse ErrorResponse
+
+func (response AdminStreamOrders403JSONResponse) VisitAdminStreamOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOrderRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AdminGetOrderResponseObject interface {
+	VisitAdminGetOrderResponse(w http.ResponseWriter) error
+}
+
+type AdminGetOrder200JSONResponse OrderResponse
+
+func (response AdminGetOrder200JSONResponse) VisitAdminGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOrder401JSONResponse ErrorResponse
+
+func (response AdminGetOrder401JSONResponse) VisitAdminGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOrder403JSONResponse ErrorResponse
+
+func (response AdminGetOrder403JSONResponse) VisitAdminGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetOrder404JSONResponse ErrorResponse
+
+func (response AdminGetOrder404JSONResponse) VisitAdminGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelOrderRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *AdminCancelOrderJSONRequestBody
+}
+
+type AdminCancelOrderResponseObject interface {
+	VisitAdminCancelOrderResponse(w http.ResponseWriter) error
+}
+
+type AdminCancelOrder200JSONResponse OrderResponse
+
+func (response AdminCancelOrder200JSONResponse) VisitAdminCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelOrder400JSONResponse ErrorResponse
+
+func (response AdminCancelOrder400JSONResponse) VisitAdminCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelOrder401JSONResponse ErrorResponse
+
+func (response AdminCancelOrder401JSONResponse) VisitAdminCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelOrder403JSONResponse ErrorResponse
+
+func (response AdminCancelOrder403JSONResponse) VisitAdminCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelOrder404JSONResponse ErrorResponse
+
+func (response AdminCancelOrder404JSONResponse) VisitAdminCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCancelOrder409JSONResponse ErrorResponse
+
+func (response AdminCancelOrder409JSONResponse) VisitAdminCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateOrderStatusRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *AdminUpdateOrderStatusJSONRequestBody
+}
+
+type AdminUpdateOrderStatusResponseObject interface {
+	VisitAdminUpdateOrderStatusResponse(w http.ResponseWriter) error
+}
+
+type AdminUpdateOrderStatus200JSONResponse OrderResponse
+
+func (response AdminUpdateOrderStatus200JSONResponse) VisitAdminUpdateOrderStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateOrderStatus400JSONResponse ErrorResponse
+
+func (response AdminUpdateOrderStatus400JSONResponse) VisitAdminUpdateOrderStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateOrderStatus401JSONResponse ErrorResponse
+
+func (response AdminUpdateOrderStatus401JSONResponse) VisitAdminUpdateOrderStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateOrderStatus403JSONResponse ErrorResponse
+
+func (response AdminUpdateOrderStatus403JSONResponse) VisitAdminUpdateOrderStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateOrderStatus404JSONResponse ErrorResponse
+
+func (response AdminUpdateOrderStatus404JSONResponse) VisitAdminUpdateOrderStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateOrderStatus409JSONResponse ErrorResponse
+
+func (response AdminUpdateOrderStatus409JSONResponse) VisitAdminUpdateOrderStatusResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(response); err != nil {
@@ -6687,6 +8053,164 @@ func (response PublicGetMenu400JSONResponse) VisitPublicGetMenuResponse(w http.R
 	return err
 }
 
+type PublicCreateOrderRequestObject struct {
+	Params PublicCreateOrderParams
+	Body   *PublicCreateOrderJSONRequestBody
+}
+
+type PublicCreateOrderResponseObject interface {
+	VisitPublicCreateOrderResponse(w http.ResponseWriter) error
+}
+
+type PublicCreateOrder200JSONResponse PublicOrderResponse
+
+func (response PublicCreateOrder200JSONResponse) VisitPublicCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCreateOrder201JSONResponse PublicOrderResponse
+
+func (response PublicCreateOrder201JSONResponse) VisitPublicCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCreateOrder400JSONResponse ErrorResponse
+
+func (response PublicCreateOrder400JSONResponse) VisitPublicCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCreateOrder404JSONResponse ErrorResponse
+
+func (response PublicCreateOrder404JSONResponse) VisitPublicCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCreateOrder409JSONResponse ErrorResponse
+
+func (response PublicCreateOrder409JSONResponse) VisitPublicCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCreateOrder429JSONResponse ErrorResponse
+
+func (response PublicCreateOrder429JSONResponse) VisitPublicCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicGetOrderRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params PublicGetOrderParams
+}
+
+type PublicGetOrderResponseObject interface {
+	VisitPublicGetOrderResponse(w http.ResponseWriter) error
+}
+
+type PublicGetOrder200JSONResponse PublicOrderResponse
+
+func (response PublicGetOrder200JSONResponse) VisitPublicGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicGetOrder400JSONResponse ErrorResponse
+
+func (response PublicGetOrder400JSONResponse) VisitPublicGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicGetOrder403JSONResponse ErrorResponse
+
+func (response PublicGetOrder403JSONResponse) VisitPublicGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicGetOrder404JSONResponse ErrorResponse
+
+func (response PublicGetOrder404JSONResponse) VisitPublicGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PublicGetProductRequestObject struct {
 	SlugOrId string `json:"slugOrId"`
 }
@@ -6837,6 +8361,24 @@ type StrictServerInterface interface {
 	// AdminUpdateMaterial Atualiza dados cadastrais e estoque mínimo de um material
 	// (PATCH /api/v1/admin/materials/{id})
 	AdminUpdateMaterial(ctx context.Context, request AdminUpdateMaterialRequestObject) (AdminUpdateMaterialResponseObject, error)
+	// AdminListOrders Lista pedidos administrativos com paginação e filtros
+	// (GET /api/v1/admin/orders)
+	AdminListOrders(ctx context.Context, request AdminListOrdersRequestObject) (AdminListOrdersResponseObject, error)
+	// AdminCreateOrder Cria um novo pedido interno via balcão, telefone ou WhatsApp
+	// (POST /api/v1/admin/orders)
+	AdminCreateOrder(ctx context.Context, request AdminCreateOrderRequestObject) (AdminCreateOrderResponseObject, error)
+	// AdminStreamOrders Stream Server-Sent Events (SSE) de eventos de pedidos e alertas de estoque em tempo real
+	// (GET /api/v1/admin/orders/stream)
+	AdminStreamOrders(ctx context.Context, request AdminStreamOrdersRequestObject) (AdminStreamOrdersResponseObject, error)
+	// AdminGetOrder Retorna detalhes administrativos completos de um pedido
+	// (GET /api/v1/admin/orders/{id})
+	AdminGetOrder(ctx context.Context, request AdminGetOrderRequestObject) (AdminGetOrderResponseObject, error)
+	// AdminCancelOrder Cancela um pedido não terminal liberando reserva ou estornando/descartando estoque
+	// (POST /api/v1/admin/orders/{id}/cancel)
+	AdminCancelOrder(ctx context.Context, request AdminCancelOrderRequestObject) (AdminCancelOrderResponseObject, error)
+	// AdminUpdateOrderStatus Avança o status do pedido conforme a máquina de estados
+	// (PATCH /api/v1/admin/orders/{id}/status)
+	AdminUpdateOrderStatus(ctx context.Context, request AdminUpdateOrderStatusRequestObject) (AdminUpdateOrderStatusResponseObject, error)
 	// AdminListProductionBatches Lista lotes de produção registrados (mais recentes primeiro)
 	// (GET /api/v1/admin/production/batches)
 	AdminListProductionBatches(ctx context.Context, request AdminListProductionBatchesRequestObject) (AdminListProductionBatchesResponseObject, error)
@@ -6930,6 +8472,12 @@ type StrictServerInterface interface {
 	// PublicGetMenu Retorna o cardápio público organizado por categorias e produtos com variantes disponíveis
 	// (GET /api/v1/public/menu)
 	PublicGetMenu(ctx context.Context, request PublicGetMenuRequestObject) (PublicGetMenuResponseObject, error)
+	// PublicCreateOrder Cria um novo pedido público com reserva de estoque e idempotência
+	// (POST /api/v1/public/orders)
+	PublicCreateOrder(ctx context.Context, request PublicCreateOrderRequestObject) (PublicCreateOrderResponseObject, error)
+	// PublicGetOrder Consulta o acompanhamento público de um pedido via public_token
+	// (GET /api/v1/public/orders/{id})
+	PublicGetOrder(ctx context.Context, request PublicGetOrderRequestObject) (PublicGetOrderResponseObject, error)
 	// PublicGetProduct Retorna detalhes públicos de um produto ativo por slug ou UUID
 	// (GET /api/v1/public/products/{slugOrId})
 	PublicGetProduct(ctx context.Context, request PublicGetProductRequestObject) (PublicGetProductResponseObject, error)
@@ -7374,6 +8922,179 @@ func (sh *strictHandler) AdminUpdateMaterial(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminUpdateMaterialResponseObject); ok {
 		if err := validResponse.VisitAdminUpdateMaterialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListOrders operation middleware
+func (sh *strictHandler) AdminListOrders(w http.ResponseWriter, r *http.Request, params AdminListOrdersParams) {
+	var request AdminListOrdersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListOrders(ctx, request.(AdminListOrdersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListOrders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListOrdersResponseObject); ok {
+		if err := validResponse.VisitAdminListOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateOrder operation middleware
+func (sh *strictHandler) AdminCreateOrder(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateOrderRequestObject
+
+	var body AdminCreateOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateOrder(ctx, request.(AdminCreateOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateOrderResponseObject); ok {
+		if err := validResponse.VisitAdminCreateOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminStreamOrders operation middleware
+func (sh *strictHandler) AdminStreamOrders(w http.ResponseWriter, r *http.Request) {
+	var request AdminStreamOrdersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminStreamOrders(ctx, request.(AdminStreamOrdersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminStreamOrders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminStreamOrdersResponseObject); ok {
+		if err := validResponse.VisitAdminStreamOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetOrder operation middleware
+func (sh *strictHandler) AdminGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminGetOrderRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetOrder(ctx, request.(AdminGetOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetOrderResponseObject); ok {
+		if err := validResponse.VisitAdminGetOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCancelOrder operation middleware
+func (sh *strictHandler) AdminCancelOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminCancelOrderRequestObject
+
+	request.Id = id
+
+	var body AdminCancelOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCancelOrder(ctx, request.(AdminCancelOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCancelOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCancelOrderResponseObject); ok {
+		if err := validResponse.VisitAdminCancelOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminUpdateOrderStatus operation middleware
+func (sh *strictHandler) AdminUpdateOrderStatus(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminUpdateOrderStatusRequestObject
+
+	request.Id = id
+
+	var body AdminUpdateOrderStatusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminUpdateOrderStatus(ctx, request.(AdminUpdateOrderStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminUpdateOrderStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminUpdateOrderStatusResponseObject); ok {
+		if err := validResponse.VisitAdminUpdateOrderStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -8258,6 +9979,66 @@ func (sh *strictHandler) PublicGetMenu(w http.ResponseWriter, r *http.Request, p
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PublicGetMenuResponseObject); ok {
 		if err := validResponse.VisitPublicGetMenuResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublicCreateOrder operation middleware
+func (sh *strictHandler) PublicCreateOrder(w http.ResponseWriter, r *http.Request, params PublicCreateOrderParams) {
+	var request PublicCreateOrderRequestObject
+
+	request.Params = params
+
+	var body PublicCreateOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PublicCreateOrder(ctx, request.(PublicCreateOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublicCreateOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublicCreateOrderResponseObject); ok {
+		if err := validResponse.VisitPublicCreateOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublicGetOrder operation middleware
+func (sh *strictHandler) PublicGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicGetOrderParams) {
+	var request PublicGetOrderRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PublicGetOrder(ctx, request.(PublicGetOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublicGetOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublicGetOrderResponseObject); ok {
+		if err := validResponse.VisitPublicGetOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

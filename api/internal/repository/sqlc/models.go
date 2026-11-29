@@ -35,6 +35,70 @@ type Material struct {
 	UpdatedAt          time.Time   `json:"updated_at"`
 }
 
+type Order struct {
+	ID                   uuid.UUID          `json:"id"`
+	OrderNumber          int64              `json:"order_number"`
+	PublicToken          string             `json:"public_token"`
+	CustomerID           pgtype.UUID        `json:"customer_id"`
+	CustomerName         string             `json:"customer_name"`
+	CustomerPhone        string             `json:"customer_phone"`
+	CustomerEmail        string             `json:"customer_email"`
+	DeliveryAddress      []byte             `json:"delivery_address"`
+	Origin               string             `json:"origin"`
+	OrderType            string             `json:"order_type"`
+	Status               string             `json:"status"`
+	SubtotalCents        int64              `json:"subtotal_cents"`
+	DeliveryFeeCents     int64              `json:"delivery_fee_cents"`
+	DiscountCents        int64              `json:"discount_cents"`
+	TotalCents           int64              `json:"total_cents"`
+	PaymentMethod        string             `json:"payment_method"`
+	ChangeForCents       pgtype.Int8        `json:"change_for_cents"`
+	PaymentStatus        string             `json:"payment_status"`
+	Notes                string             `json:"notes"`
+	CancellationReason   string             `json:"cancellation_reason"`
+	ScheduledFor         pgtype.Timestamptz `json:"scheduled_for"`
+	ReservationExpiresAt pgtype.Timestamptz `json:"reservation_expires_at"`
+	CreatedBy            pgtype.UUID        `json:"created_by"`
+	ConfirmedAt          pgtype.Timestamptz `json:"confirmed_at"`
+	CancelledAt          pgtype.Timestamptz `json:"cancelled_at"`
+	CreatedAt            time.Time          `json:"created_at"`
+	UpdatedAt            time.Time          `json:"updated_at"`
+}
+
+type OrderIdempotencyKey struct {
+	IdempotencyKey string    `json:"idempotency_key"`
+	RequestHash    string    `json:"request_hash"`
+	OrderID        uuid.UUID `json:"order_id"`
+	CreatedAt      time.Time `json:"created_at"`
+	ExpiresAt      time.Time `json:"expires_at"`
+}
+
+type OrderItem struct {
+	ID                    uuid.UUID `json:"id"`
+	OrderID               uuid.UUID `json:"order_id"`
+	ProductID             uuid.UUID `json:"product_id"`
+	ProductVariantID      uuid.UUID `json:"product_variant_id"`
+	ProductNameSnapshot   string    `json:"product_name_snapshot"`
+	VariantNameSnapshot   string    `json:"variant_name_snapshot"`
+	ServiceTypeSnapshot   string    `json:"service_type_snapshot"`
+	PriceSnapshotCents    int64     `json:"price_snapshot_cents"`
+	UnitCostSnapshotCents int64     `json:"unit_cost_snapshot_cents"`
+	Quantity              int32     `json:"quantity"`
+	Notes                 string    `json:"notes"`
+	CreatedAt             time.Time `json:"created_at"`
+}
+
+type OrderStockReservation struct {
+	ID         uuid.UUID `json:"id"`
+	OrderID    uuid.UUID `json:"order_id"`
+	TargetType string    `json:"target_type"`
+	TargetID   uuid.UUID `json:"target_id"`
+	Quantity   int64     `json:"quantity"`
+	Status     string    `json:"status"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 type Product struct {
 	ID              uuid.UUID   `json:"id"`
 	CategoryID      uuid.UUID   `json:"category_id"`
