@@ -222,3 +222,53 @@ func TestJSON(t *testing.T) {
 		assert.Equal(t, "123", out["id"])
 	})
 }
+
+func TestToErrorResponse_Phase5DomainErrors(t *testing.T) {
+	t.Run("order invalid transition maps to 409 RESOURCE_CONFLICT with transition details", func(t *testing.T) {
+		err := domain.NewOrderInvalidTransitionError(domain.OrderStatusNew, domain.OrderStatusReady, domain.OrderTypeDelivery)
+		status, body := response.ToErrorResponse(err, nil)
+
+		assert.Equal(t, http.StatusConflict, status)
+		assert.Equal(t, string(domain.CodeConflict), body.Error.Code)
+		require.NotNil(t, body.Error.Details)
+		assert.Equal(t, "ORDER_INVALID_TRANSITION", (*body.Error.Details)["reason"])
+		assert.Equal(t, "novo", (*body.Error.Details)["from_status"])
+		assert.Equal(t, "pronto", (*body.Error.Details)["to_status"])
+		assert.Equal(t, "entrega", (*body.Error.Details)["order_type"])
+	})
+
+	t.Run("store closed maps to 409 RESOURCE_CONFLICT with allow_scheduling", func(t *testing.T) {
+		err := domain.NewStoreClosedError("Loja fechada agora", true)
+		status, body := response.ToErrorResponse(err, nil)
+
+		assert.Equal(t, http.StatusConflict, status)
+		assert.Equal(t, string(domain.CodeConflict), body.Error.Code)
+		require.NotNil(t, body.Error.Details)
+		assert.Equal(t, "STORE_CLOSED", (*body.Error.Details)["reason"])
+		assert.Equal(t, true, (*body.Error.Details)["allow_scheduling"])
+	})
+
+	t.Run("insufficient stock maps to 409 RESOURCE_CONFLICT with shortages", func(t *testing.T) {
+		shortages := []map[string]any{
+			{"target_type": "product_variant", "name": "Brigadeiro", "available": int64(1), "required": int64(3)},
+		}
+		err := domain.NewInsufficientStockError("Estoque insuficiente", shortages)
+		status, body := response.ToErrorResponse(err, nil)
+
+		assert.Equal(t, http.StatusConflict, status)
+		assert.Equal(t, string(domain.CodeConflict), body.Error.Code)
+		require.NotNil(t, body.Error.Details)
+		assert.Equal(t, "INSUFFICIENT_STOCK", (*body.Error.Details)["reason"])
+		assert.Len(t, (*body.Error.Details)["shortages"], 1)
+	})
+
+	t.Run("idempotency key conflict maps to 409 RESOURCE_CONFLICT", func(t *testing.T) {
+		err := domain.NewIdempotencyConflictError("Idempotency-Key reutilizada com payload divergente")
+		status, body := response.ToErrorResponse(err, nil)
+
+		assert.Equal(t, http.StatusConflict, status)
+		assert.Equal(t, string(domain.CodeConflict), body.Error.Code)
+		require.NotNil(t, body.Error.Details)
+		assert.Equal(t, "IDEMPOTENCY_KEY_CONFLICT", (*body.Error.Details)["reason"])
+	})
+}

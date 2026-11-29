@@ -195,4 +195,88 @@ func TestRouter_SecurityHardening(t *testing.T) {
 		h.ServeHTTP(httptest.NewRecorder(), req2)
 		assert.Equal(t, "198.51.100.77", seenRemoteAddr)
 	})
+
+	t.Run("applies stricter PublicOrderRateLimitRPM on POST /api/v1/public/orders", func(t *testing.T) {
+		cfg := &config.Config{
+			AppEnv:                  "development",
+			RateLimitRPM:            100,
+			PublicOrderRateLimitRPM: 2,
+		}
+		router := apphttp.NewRouter(cfg, log, apphttp.RouterDeps{JWTManager: jwtManager})
+
+		for i := 0; i < 2; i++ {
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/public/orders", strings.NewReader("{bad"))
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Idempotency-Key", "idem-rate-limit-12345")
+			req.RemoteAddr = "198.51.100.88:44321"
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusBadRequest, rec.Code)
+		}
+
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/public/orders", strings.NewReader("{bad"))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Idempotency-Key", "idem-rate-limit-12345")
+		req.RemoteAddr = "198.51.100.88:44321"
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+	})
+
+	t.Run("enforces RBAC on Phase 5 order endpoints via full router", func(t *testing.T) {
+		cfg := &config.Config{
+			AppEnv:       "development",
+			RateLimitRPM: 100,
+		}
+		router := apphttp.NewRouter(cfg, log, apphttp.RouterDeps{JWTManager: jwtManager})
+
+		cozinhaToken, _, tokErr := jwtManager.GenerateAccessToken(domain.User{
+			ID:    uuid.New(),
+			Email: "cozinha@doceria.com",
+			Role:  domain.RoleCozinha,
+		})
+		require.NoError(t, tokErr)
+
+		entregadorToken, _, tokErr := jwtManager.GenerateAccessToken(domain.User{
+			ID:    uuid.New(),
+			Email: "entregador@doceria.com",
+			Role:  domain.RoleEntregador,
+		})
+		require.NoError(t, tokErr)
+
+		// Unauthenticated admin orders stream -> 401
+		reqUnauth := httptest.NewRequest(http.MethodGet, "/api/v1/admin/orders/stream", nil)
+		recUnauth := httptest.NewRecorder()
+		router.ServeHTTP(recUnauth, reqUnauth)
+		assert.Equal(t, http.StatusUnauthorized, recUnauth.Code)
+
+		// Cozinha cannot create or cancel admin orders -> 403
+		for _, tc := range []struct {
+			method string
+			path   string
+			body   string
+		}{
+			{method: http.MethodPost, path: "/api/v1/admin/orders", body: `{"origin":"balcao","type":"retirada","customer_name":"A","payment_method":"pagamento_retirada","items":[{"product_variant_id":"` + uuid.NewString() + `","quantity":1}]}`},
+			{method: http.MethodPost, path: "/api/v1/admin/orders/" + uuid.NewString() + "/cancel", body: `{}`},
+		} {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("Authorization", "Bearer "+cozinhaToken)
+			req.Header.Set("Content-Type", "application/json")
+			rec := httptest.NewRecorder()
+			router.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusForbidden, rec.Code)
+		}
+
+		// Entregador cannot transition an order to confirmado -> 403
+		reqStatus := httptest.NewRequest(
+			http.MethodPatch,
+			"/api/v1/admin/orders/"+uuid.NewString()+"/status",
+			strings.NewReader(`{"status":"confirmado"}`),
+		)
+		reqStatus.Header.Set("Authorization", "Bearer "+entregadorToken)
+		reqStatus.Header.Set("Content-Type", "application/json")
+		recStatus := httptest.NewRecorder()
+		router.ServeHTTP(recStatus, reqStatus)
+		assert.Equal(t, http.StatusForbidden, recStatus.Code)
+	})
 }

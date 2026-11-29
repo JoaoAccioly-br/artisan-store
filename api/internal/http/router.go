@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -14,20 +15,24 @@ import (
 	"github.com/joao-accioly/artisan-store/api/internal/http/middleware"
 	"github.com/joao-accioly/artisan-store/api/internal/http/oapi"
 	"github.com/joao-accioly/artisan-store/api/internal/http/response"
+	"github.com/joao-accioly/artisan-store/api/internal/realtime"
 	"github.com/joao-accioly/artisan-store/api/internal/security"
 )
 
 // RouterDeps agrupa as dependências necessárias para montar o roteador HTTP.
 type RouterDeps struct {
-	DB                handler.DBPinger
-	JWTManager        *security.JWTManager
-	UserStatusChecker middleware.UserStatusChecker
-	Auth              handler.AuthUseCase
-	Users             handler.UserUseCase
-	Catalog           handler.CatalogUseCase
-	Inventory         handler.InventoryUseCase
-	MaxUploadBytes    int64
-	UploadHandler     http.Handler
+	DB                   handler.DBPinger
+	JWTManager           *security.JWTManager
+	UserStatusChecker    middleware.UserStatusChecker
+	Auth                 handler.AuthUseCase
+	Users                handler.UserUseCase
+	Catalog              handler.CatalogUseCase
+	Inventory            handler.InventoryUseCase
+	Orders               handler.OrderUseCase
+	Realtime             realtime.Subscriber
+	SSEHeartbeatInterval time.Duration
+	MaxUploadBytes       int64
+	UploadHandler        http.Handler
 }
 
 // NewRouter monta o roteador principal chi com middlewares globais, tratamento de erros
@@ -43,6 +48,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
 	r.Use(middleware.RateLimitForPaths(cfg.RateLimitRPM, log, isRateLimitedAPIRoute))
 	r.Use(middleware.RateLimitForPaths(cfg.AuthRateLimitRPM, log, isAuthRateLimitedRoute))
+	r.Use(middleware.RateLimitForPaths(cfg.PublicOrderRateLimitRPM, log, middleware.IsPublicOrderRateLimitedRoute))
 	r.Use(middleware.BodyLimit(middleware.DefaultMaxBodyBytes, deps.MaxUploadBytes))
 	r.Use(middleware.AdminAuthPreCheck(deps.JWTManager, log))
 
@@ -62,12 +68,16 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 	}
 
 	srv := handler.NewServer(handler.ServerDeps{
-		DB:             deps.DB,
-		Auth:           deps.Auth,
-		Users:          deps.Users,
-		Catalog:        deps.Catalog,
-		Inventory:      deps.Inventory,
-		MaxUploadBytes: deps.MaxUploadBytes,
+		DB:                   deps.DB,
+		Auth:                 deps.Auth,
+		Users:                deps.Users,
+		Catalog:              deps.Catalog,
+		Inventory:            deps.Inventory,
+		Orders:               deps.Orders,
+		Realtime:             deps.Realtime,
+		SSEHeartbeatInterval: deps.SSEHeartbeatInterval,
+		MaxUploadBytes:       deps.MaxUploadBytes,
+		Log:                  log,
 	})
 
 	strictMiddlewares := []oapi.StrictMiddlewareFunc{
