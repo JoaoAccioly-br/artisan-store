@@ -1,53 +1,53 @@
-# Doceria — Sistema de Gestão e Loja Online
+# Doceria — Management System & Online Store
 
-Sistema completo para gestão de uma doceria (single-tenant), composto por:
+Complete management system for an artisanal sweets shop (single-tenant), composed of:
 
-1. **API Central (`api/`)** em Go + PostgreSQL (`chi`, `sqlc`, `pgx`, `goose`, SSE, OpenAPI Spec-First).
-2. **App Desktop (`desktop/`)** em Wails v2 + Vue 3 + TypeScript para operação interna (pedidos em tempo real, cozinha/KDS, estoque híbrido, fichas técnicas, lotes de produção, entregas e relatórios).
-3. **Loja Online / Landing (`web/`)** em Nuxt 3 + TypeScript com SSR/SSG, cardápio público, checkout com Pix online ou pagamento na entrega/retirada e acompanhamento de pedido.
+1. **Central API (`api/`)** in Go + PostgreSQL (`chi`, `sqlc`, `pgx`, `goose`, SSE, OpenAPI Spec-First).
+2. **Desktop App (`desktop/`)** in Wails v2 + Vue 3 + TypeScript for internal operations (real-time orders, kitchen/KDS, hybrid inventory, recipes/bills of materials, production batches, deliveries, and reports).
+3. **Online Store / Landing Page (`web/`)** in Nuxt 3 + TypeScript with SSR/SSG, public menu, checkout with online Pix or payment on delivery/pickup, and order tracking.
 
-> Para o plano completo de arquitetura e fases de implementação, consulte [ARQUITETURA.md](./ARQUITETURA.md) e os registros de decisão em [docs/adr/](./docs/adr/README.md).
+> For the full architecture plan and implementation phases, see [ARQUITETURA.md](./ARQUITETURA.md) and the Architecture Decision Records in [docs/adr/](./docs/adr/README.md).
 
-## Pré-requisitos
+## Prerequisites
 
 - **Go** `1.27+`
-- **Docker** e **Docker Compose**
-- **Node.js** `20+` (validação OpenAPI com Redocly e fases de frontend)
+- **Docker** and **Docker Compose**
+- **Node.js** `20+` (OpenAPI validation with Redocly and frontend phases)
 - **Make**
 
-## Setup inicial e execução local
+## Initial Setup & Local Run
 
-1. Copie as variáveis de ambiente e ajuste conforme necessário:
+1. Copy the environment variables file and adjust as needed:
    ```bash
    cp .env.example .env
    ```
 
-2. Configure os hooks Git locais (Conventional Commits e validação de formatação/`.env`):
+2. Configure the local Git hooks (Conventional Commits and formatting/`.env` checks):
    ```bash
    make setup-hooks
    ```
 
-3. Instale as ferramentas CLI de desenvolvimento (`golangci-lint`, `sqlc`, `goose`, `oapi-codegen`):
+3. Install the development CLI tools (`golangci-lint`, `sqlc`, `goose`, `oapi-codegen`):
    ```bash
    make tools
    ```
 
-4. Suba o banco PostgreSQL (ou use `make up-s3` para subir também o MinIO local):
+4. Start the PostgreSQL database (or use `make up-s3` to also start a local MinIO instance):
    ```bash
    make up
    ```
 
-5. Inicie a API localmente (aplica migrations automaticamente quando `AUTO_MIGRATE=true` e cria o admin inicial se não houver usuários):
+5. Start the API locally (automatically applies migrations when `AUTO_MIGRATE=true` and creates the initial admin user if no users exist):
    ```bash
    make dev-api
    ```
 
-## Fluxo de desenvolvimento
+## Development Workflow
 
-- **Testes (com race detector e Testcontainers):** `make test` (ou `cd api && go test -short -race ./...` para somente testes unitários sem Docker)
-- **Lint, `go vet` e `sqlc vet`:** `make lint`
-- **Formatação Go:** `make fmt`
-- **Validação do contrato OpenAPI:** `make lint-openapi`
-- **Regeneração de código (`sqlc` + `oapi-codegen`):** `make generate` e verificação de drift com `make check-generate`
-- **Migrations manuais:** `make migrate-up`, `make migrate-down`, `make migrate-status`
-- **Lista completa de comandos:** `make help`
+- **Tests (with race detector and Testcontainers):** `make test` (or `cd api && go test -short -race ./...` for unit tests only without Docker)
+- **Lint, `go vet`, and `sqlc vet`:** `make lint`
+- **Go formatting:** `make fmt`
+- **OpenAPI contract validation:** `make lint-openapi`
+- **Code regeneration (`sqlc` + `oapi-codegen`):** `make generate` and drift check with `make check-generate`
+- **Manual migrations:** `make migrate-up`, `make migrate-down`, `make migrate-status`
+- **Full list of commands:** `make help`
