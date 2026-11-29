@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Artisan Store API
-  version: 0.5.0
+  version: 0.6.0
   description: >
     API central do sistema de gestão e vendas (atende o app desktop Wails e a loja online Nuxt).
     Contrato mantido em abordagem Spec-First desde a Fase 0.
@@ -40,6 +40,18 @@ tags:
     description: Lotes de produção, movimentações de estoque e alertas de reposição
   - name: Admin Orders
     description: Gestão administrativa de pedidos, máquina de estados, cancelamentos e stream SSE em tempo real
+  - name: Public Delivery & Payments
+    description: Cotação pública de frete e webhook autenticado de pagamentos Pix
+  - name: Admin Delivery Zones
+    description: Gestão de zonas de entrega, faixas de CEP e taxas
+  - name: Admin Deliveries
+    description: Acompanhamento de entregas, atribuição de entregadores e evolução de status
+  - name: Admin Customers
+    description: Gestão de clientes, endereços, histórico de pedidos e anonimização LGPD
+  - name: Admin Payments
+    description: Consulta de registros de pagamento vinculados a pedidos
+  - name: Admin Reports
+    description: Relatórios gerenciais de vendas, ranking de produtos, margens reais e posição de estoque
 
 paths:
   /healthz:
@@ -2745,6 +2757,1280 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/public/delivery/quote:
+    post:
+      tags:
+        - Public Delivery & Payments
+      summary: Calcula taxa e tempo estimado de entrega por CEP e/ou bairro
+      operationId: publicQuoteDelivery
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeliveryQuoteRequest"
+      responses:
+        "200":
+          description: Cotação de entrega calculada para a zona atendida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryQuoteResponse"
+        "400":
+          description: Dados de cotação inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Endereço fora da área de entrega (DELIVERY_ZONE_NOT_COVERED)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Limite de requisições excedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/public/payments/pix/webhook:
+    post:
+      tags:
+        - Public Delivery & Payments
+      summary: Recebe notificações autenticadas (HMAC-SHA256) de confirmação Pix
+      operationId: publicPixWebhook
+      security: []
+      parameters:
+        - name: X-Webhook-Signature
+          in: header
+          required: true
+          description: Assinatura HMAC-SHA256 sobre o corpo bruto da requisição (sha256=<hex> ou <hex>)
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PixWebhookRequest"
+      responses:
+        "200":
+          description: Webhook processado (idempotente para replays ou pagamentos expirados tratados)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PixWebhookAckResponse"
+        "400":
+          description: Payload de webhook inválido ou divergência de valor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Assinatura HMAC ausente ou inválida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pagamento não encontrado para o txid informado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Limite de requisições excedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/delivery-zones:
+    get:
+      tags:
+        - Admin Delivery Zones
+      summary: Lista zonas de entrega paginadas
+      operationId: adminListDeliveryZones
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: Lista paginada de zonas de entrega
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedDeliveryZonesResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Delivery Zones
+      summary: Cadastra uma nova zona de entrega
+      operationId: adminCreateDeliveryZone
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDeliveryZoneRequest"
+      responses:
+        "201":
+          description: Zona de entrega criada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryZoneResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/delivery-zones/{id}:
+    get:
+      tags:
+        - Admin Delivery Zones
+      summary: Busca detalhes de uma zona de entrega
+      operationId: adminGetDeliveryZone
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Zona de entrega encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryZoneResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Zona de entrega não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      tags:
+        - Admin Delivery Zones
+      summary: Atualiza uma zona de entrega
+      operationId: adminUpdateDeliveryZone
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeliveryZoneRequest"
+      responses:
+        "200":
+          description: Zona de entrega atualizada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryZoneResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Zona de entrega não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags:
+        - Admin Delivery Zones
+      summary: Remove uma zona de entrega sem entregas vinculadas
+      operationId: adminDeleteDeliveryZone
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Zona de entrega removida
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Zona de entrega não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Zona possui entregas vinculadas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/deliveries:
+    get:
+      tags:
+        - Admin Deliveries
+      summary: Lista entregas paginadas com filtros (entregador visualiza apenas próprias e não atribuídas)
+      operationId: adminListDeliveries
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/DeliveryStatus"
+        - name: driver_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Lista paginada de entregas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedDeliveriesResponse"
+        "400":
+          description: Filtros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/deliveries/{id}:
+    get:
+      tags:
+        - Admin Deliveries
+      summary: Retorna detalhes de uma entrega
+      operationId: adminGetDelivery
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Entrega encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Entrega não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/deliveries/{id}/assign:
+    post:
+      tags:
+        - Admin Deliveries
+      summary: Atribui ou reatribui um entregador à entrega
+      operationId: adminAssignDeliveryDriver
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignDeliveryDriverRequest"
+      responses:
+        "200":
+          description: Entregador atribuído com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryResponse"
+        "400":
+          description: Dados ou entregador inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Entrega ou entregador não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Transição de entrega inválida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/deliveries/{id}/status:
+    patch:
+      tags:
+        - Admin Deliveries
+      summary: Atualiza o status da entrega e sincroniza o pedido vinculado
+      operationId: adminUpdateDeliveryStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeliveryStatusRequest"
+      responses:
+        "200":
+          description: Status da entrega atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeliveryResponse"
+        "400":
+          description: Dados inválidos (ex. failure_reason obrigatório em falhou)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente (entregador só altera próprias entregas)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Entrega não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Transição de entrega inválida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/customers:
+    get:
+      tags:
+        - Admin Customers
+      summary: Lista clientes paginados com busca textual
+      operationId: adminListCustomers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: include_anonymized
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: Lista paginada de clientes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedCustomersResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Customers
+      summary: Cadastra um novo cliente
+      operationId: adminCreateCustomer
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomerRequest"
+      responses:
+        "201":
+          description: Cliente cadastrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Telefone ou e-mail já cadastrado para outro cliente ativo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/customers/{id}:
+    get:
+      tags:
+        - Admin Customers
+      summary: Retorna detalhes do cliente e seus endereços
+      operationId: adminGetCustomer
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Detalhes do cliente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerDetailResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      tags:
+        - Admin Customers
+      summary: Atualiza dados cadastrais do cliente
+      operationId: adminUpdateCustomer
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCustomerRequest"
+      responses:
+        "200":
+          description: Cliente atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflito de unicidade ou cliente já anonimizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/customers/{id}/orders:
+    get:
+      tags:
+        - Admin Customers
+      summary: Lista histórico paginado de pedidos de um cliente
+      operationId: adminListCustomerOrders
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+      responses:
+        "200":
+          description: Histórico de pedidos do cliente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedOrdersResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/customers/{id}/anonymize:
+    post:
+      tags:
+        - Admin Customers
+      summary: Anonimiza dados pessoais do cliente (LGPD) preservando histórico financeiro
+      operationId: adminAnonymizeCustomer
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Cliente anonimizado (idempotente)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente (apenas admin)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/customers/{id}/addresses:
+    get:
+      tags:
+        - Admin Customers
+      summary: Lista endereços de um cliente
+      operationId: adminListCustomerAddresses
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Lista de endereços do cliente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAddressListResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Customers
+      summary: Adiciona um endereço ao cliente
+      operationId: adminCreateCustomerAddress
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCustomerAddressRequest"
+      responses:
+        "201":
+          description: Endereço criado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAddressResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Cliente anonimizado não pode receber novos endereços
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/customers/{id}/addresses/{addressId}:
+    patch:
+      tags:
+        - Admin Customers
+      summary: Atualiza um endereço do cliente
+      operationId: adminUpdateCustomerAddress
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCustomerAddressRequest"
+      responses:
+        "200":
+          description: Endereço atualizado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomerAddressResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente ou endereço não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags:
+        - Admin Customers
+      summary: Remove um endereço do cliente
+      operationId: adminDeleteCustomerAddress
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: addressId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Endereço removido
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Cliente ou endereço não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/orders/{id}/payments:
+    get:
+      tags:
+        - Admin Payments
+      summary: Lista registros de pagamento de um pedido
+      operationId: adminListOrderPayments
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Lista de pagamentos do pedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPaymentsListResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pedido não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/reports/sales:
+    get:
+      tags:
+        - Admin Reports
+      summary: Relatório de vendas por período e granularidade (fuso America/Sao_Paulo)
+      operationId: adminGetSalesReport
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Data (YYYY-MM-DD em America/Sao_Paulo) ou RFC3339 inicial
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          description: Data (YYYY-MM-DD em America/Sao_Paulo) ou RFC3339 final
+          schema:
+            type: string
+        - name: granularity
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/ReportGranularity"
+      responses:
+        "200":
+          description: Relatório consolidado de vendas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SalesReportResponse"
+        "400":
+          description: Parâmetros de período ou granularidade inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/reports/top-products:
+    get:
+      tags:
+        - Admin Reports
+      summary: Ranking de produtos e variantes mais vendidos no período
+      operationId: adminGetTopProductsReport
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: Ranking de produtos e variantes mais vendidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TopProductsReportResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/reports/margins:
+    get:
+      tags:
+        - Admin Reports
+      summary: Relatório de margem bruta histórica real a partir dos snapshots dos pedidos
+      operationId: adminGetMarginsReport
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: Relatório de margens reais
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarginsReportResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/reports/stock:
+    get:
+      tags:
+        - Admin Reports
+      summary: Posição atual e valoração de estoque mais resumo de movimentações do período
+      operationId: adminGetStockReport
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Posição atual de insumos, variantes e movimentações
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockReportResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -4755,6 +6041,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PublicOrderItemResponse"
+        payment:
+          $ref: "#/components/schemas/OrderPaymentSummary"
+        delivery:
+          $ref: "#/components/schemas/OrderDeliverySummary"
         created_at:
           type: string
           format: date-time
@@ -4869,6 +6159,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StockAlertItem"
+        payment:
+          $ref: "#/components/schemas/OrderPaymentSummary"
+        delivery:
+          $ref: "#/components/schemas/OrderDeliverySummary"
         created_at:
           type: string
           format: date-time
@@ -4888,3 +6182,1039 @@ components:
             $ref: "#/components/schemas/OrderResponse"
         meta:
           $ref: "#/components/schemas/PaginationMeta"
+
+    DeliveryStatus:
+      type: string
+      enum: [pendente, atribuida, em_rota, entregue, falhou]
+      example: pendente
+
+    PaymentRecordStatus:
+      type: string
+      enum: [pendente, pago, expirado, estornado]
+      example: pendente
+
+    ReportGranularity:
+      type: string
+      enum: [day, week, month]
+      default: day
+      example: day
+
+    OrderPaymentSummary:
+      type: object
+      required:
+        - id
+        - status
+        - qr_code_payload
+      properties:
+        id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+          example: pix
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        status:
+          $ref: "#/components/schemas/PaymentRecordStatus"
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        txid:
+          type: string
+          nullable: true
+        qr_code_payload:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    OrderDeliverySummary:
+      type: object
+      required:
+        - id
+        - status
+        - fee_cents
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/DeliveryStatus"
+        driver_id:
+          type: string
+          format: uuid
+          nullable: true
+        fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        estimated_minutes:
+          type: integer
+          nullable: true
+        dispatched_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivered_at:
+          type: string
+          format: date-time
+          nullable: true
+
+    DeliveryQuoteRequest:
+      type: object
+      properties:
+        zip_code:
+          type: string
+          example: "01001-000"
+        neighborhood:
+          type: string
+          example: "Centro"
+
+    DeliveryQuoteResponse:
+      type: object
+      required:
+        - zone_id
+        - neighborhood
+        - fee_cents
+        - estimated_minutes
+      properties:
+        zone_id:
+          type: string
+          format: uuid
+        neighborhood:
+          type: string
+        fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        estimated_minutes:
+          type: integer
+          minimum: 1
+
+    PixWebhookRequest:
+      type: object
+      additionalProperties: true
+      properties:
+        txid:
+          type: string
+        status:
+          type: string
+          example: paid
+        amount_cents:
+          type: integer
+          format: int64
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        external_ref:
+          type: string
+
+    PixWebhookAckResponse:
+      type: object
+      required:
+        - received
+        - status
+      properties:
+        received:
+          type: boolean
+          example: true
+        status:
+          type: string
+          example: confirmed
+
+    DeliveryZoneResponse:
+      type: object
+      required:
+        - id
+        - neighborhood
+        - cep_start
+        - cep_end
+        - fee_cents
+        - estimated_minutes
+        - active
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        neighborhood:
+          type: string
+        cep_start:
+          type: string
+        cep_end:
+          type: string
+        fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        estimated_minutes:
+          type: integer
+          minimum: 1
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateDeliveryZoneRequest:
+      type: object
+      required:
+        - neighborhood
+        - fee_cents
+        - estimated_minutes
+      properties:
+        neighborhood:
+          type: string
+          minLength: 2
+        cep_start:
+          type: string
+          default: ""
+        cep_end:
+          type: string
+          default: ""
+        fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        estimated_minutes:
+          type: integer
+          minimum: 1
+        active:
+          type: boolean
+          default: true
+
+    UpdateDeliveryZoneRequest:
+      type: object
+      properties:
+        neighborhood:
+          type: string
+          minLength: 2
+        cep_start:
+          type: string
+        cep_end:
+          type: string
+        fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        estimated_minutes:
+          type: integer
+          minimum: 1
+        active:
+          type: boolean
+
+    PaginatedDeliveryZonesResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryZoneResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    DeliveryResponse:
+      type: object
+      required:
+        - id
+        - order_id
+        - order_number
+        - customer_name
+        - customer_phone
+        - payment_method
+        - payment_status
+        - total_cents
+        - address_snapshot
+        - status
+        - fee_cents
+        - failure_reason
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        order_number:
+          type: integer
+          format: int64
+        customer_name:
+          type: string
+        customer_phone:
+          type: string
+        payment_method:
+          $ref: "#/components/schemas/PaymentMethod"
+        payment_status:
+          $ref: "#/components/schemas/PaymentStatus"
+        total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        change_for_cents:
+          type: integer
+          format: int64
+          nullable: true
+        driver_id:
+          type: string
+          format: uuid
+          nullable: true
+        driver_name:
+          type: string
+        delivery_zone_id:
+          type: string
+          format: uuid
+          nullable: true
+        address_snapshot:
+          $ref: "#/components/schemas/OrderDeliveryAddress"
+        status:
+          $ref: "#/components/schemas/DeliveryStatus"
+        fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        estimated_minutes:
+          type: integer
+          nullable: true
+        failure_reason:
+          type: string
+        dispatched_at:
+          type: string
+          format: date-time
+          nullable: true
+        delivered_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PaginatedDeliveriesResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    AssignDeliveryDriverRequest:
+      type: object
+      required:
+        - driver_id
+      properties:
+        driver_id:
+          type: string
+          format: uuid
+
+    UpdateDeliveryStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: "#/components/schemas/DeliveryStatus"
+        failure_reason:
+          type: string
+
+    CustomerResponse:
+      type: object
+      required:
+        - id
+        - name
+        - phone
+        - email
+        - notes
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        notes:
+          type: string
+        anonymized_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CustomerAddressResponse:
+      type: object
+      required:
+        - id
+        - customer_id
+        - street
+        - number
+        - complement
+        - neighborhood
+        - city
+        - state
+        - zip_code
+        - reference
+        - is_default
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        customer_id:
+          type: string
+          format: uuid
+        street:
+          type: string
+        number:
+          type: string
+        complement:
+          type: string
+        neighborhood:
+          type: string
+        city:
+          type: string
+        state:
+          type: string
+        zip_code:
+          type: string
+        reference:
+          type: string
+        is_default:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CustomerDetailResponse:
+      type: object
+      required:
+        - id
+        - name
+        - phone
+        - email
+        - notes
+        - addresses
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        notes:
+          type: string
+        anonymized_at:
+          type: string
+          format: date-time
+          nullable: true
+        addresses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerAddressResponse"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PaginatedCustomersResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CustomerAddressListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/CustomerAddressResponse"
+
+    CreateCustomerRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 2
+        phone:
+          type: string
+          default: ""
+        email:
+          type: string
+          default: ""
+        notes:
+          type: string
+          default: ""
+
+    UpdateCustomerRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+        phone:
+          type: string
+        email:
+          type: string
+        notes:
+          type: string
+
+    CreateCustomerAddressRequest:
+      type: object
+      required:
+        - street
+        - number
+        - neighborhood
+        - city
+        - state
+        - zip_code
+      properties:
+        street:
+          type: string
+          minLength: 2
+        number:
+          type: string
+          minLength: 1
+        complement:
+          type: string
+          default: ""
+        neighborhood:
+          type: string
+          minLength: 2
+        city:
+          type: string
+          minLength: 2
+        state:
+          type: string
+          minLength: 2
+          maxLength: 2
+        zip_code:
+          type: string
+          minLength: 8
+          maxLength: 9
+        reference:
+          type: string
+          default: ""
+        is_default:
+          type: boolean
+          default: false
+
+    UpdateCustomerAddressRequest:
+      type: object
+      properties:
+        street:
+          type: string
+          minLength: 2
+        number:
+          type: string
+          minLength: 1
+        complement:
+          type: string
+        neighborhood:
+          type: string
+          minLength: 2
+        city:
+          type: string
+          minLength: 2
+        state:
+          type: string
+          minLength: 2
+          maxLength: 2
+        zip_code:
+          type: string
+          minLength: 8
+          maxLength: 9
+        reference:
+          type: string
+        is_default:
+          type: boolean
+
+    PaymentResponse:
+      type: object
+      required:
+        - id
+        - order_id
+        - provider
+        - method
+        - status
+        - amount_cents
+        - qr_code_payload
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        provider:
+          type: string
+        method:
+          $ref: "#/components/schemas/PaymentMethod"
+        status:
+          $ref: "#/components/schemas/PaymentRecordStatus"
+        amount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        txid:
+          type: string
+          nullable: true
+        external_ref:
+          type: string
+          nullable: true
+        qr_code_payload:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+          nullable: true
+        refunded_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    OrderPaymentsListResponse:
+      type: object
+      required:
+        - data
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentResponse"
+
+    ReportPeriod:
+      type: object
+      required:
+        - from
+        - to
+        - timezone
+      properties:
+        from:
+          type: string
+          format: date-time
+        to:
+          type: string
+          format: date-time
+        timezone:
+          type: string
+          example: "America/Sao_Paulo"
+
+    SalesPaymentMethodBreakdown:
+      type: object
+      required:
+        - payment_method
+        - order_count
+        - total_cents
+      properties:
+        payment_method:
+          $ref: "#/components/schemas/PaymentMethod"
+        order_count:
+          type: integer
+          format: int64
+        total_cents:
+          type: integer
+          format: int64
+
+    SalesOriginBreakdown:
+      type: object
+      required:
+        - origin
+        - order_count
+        - total_cents
+      properties:
+        origin:
+          $ref: "#/components/schemas/OrderOrigin"
+        order_count:
+          type: integer
+          format: int64
+        total_cents:
+          type: integer
+          format: int64
+
+    SalesTimeSeriesPoint:
+      type: object
+      required:
+        - date
+        - order_count
+        - revenue_cents
+      properties:
+        date:
+          type: string
+          example: "2026-11-29"
+        order_count:
+          type: integer
+          format: int64
+        revenue_cents:
+          type: integer
+          format: int64
+
+    SalesReportResponse:
+      type: object
+      required:
+        - period
+        - granularity
+        - total_revenue_cents
+        - subtotal_cents
+        - delivery_fee_cents
+        - discount_cents
+        - order_count
+        - avg_ticket_cents
+        - cancelled_count
+        - cancelled_total_cents
+        - by_payment_method
+        - by_origin
+        - series
+      properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
+        granularity:
+          $ref: "#/components/schemas/ReportGranularity"
+        total_revenue_cents:
+          type: integer
+          format: int64
+        subtotal_cents:
+          type: integer
+          format: int64
+        delivery_fee_cents:
+          type: integer
+          format: int64
+        discount_cents:
+          type: integer
+          format: int64
+        order_count:
+          type: integer
+          format: int64
+        avg_ticket_cents:
+          type: integer
+          format: int64
+        cancelled_count:
+          type: integer
+          format: int64
+        cancelled_total_cents:
+          type: integer
+          format: int64
+        by_payment_method:
+          type: array
+          items:
+            $ref: "#/components/schemas/SalesPaymentMethodBreakdown"
+        by_origin:
+          type: array
+          items:
+            $ref: "#/components/schemas/SalesOriginBreakdown"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/SalesTimeSeriesPoint"
+
+    TopProductReportItem:
+      type: object
+      required:
+        - product_id
+        - product_variant_id
+        - product_name
+        - variant_name
+        - quantity_sold
+        - order_count
+        - revenue_cents
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        product_variant_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        quantity_sold:
+          type: integer
+          format: int64
+        order_count:
+          type: integer
+          format: int64
+        revenue_cents:
+          type: integer
+          format: int64
+
+    TopProductsReportResponse:
+      type: object
+      required:
+        - period
+        - items
+      properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/TopProductReportItem"
+
+    MarginReportItem:
+      type: object
+      required:
+        - product_id
+        - product_variant_id
+        - product_name
+        - variant_name
+        - quantity_sold
+        - revenue_cents
+        - cost_cents
+        - gross_profit_cents
+        - margin_bps
+        - margin_percent
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        product_variant_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        quantity_sold:
+          type: integer
+          format: int64
+        revenue_cents:
+          type: integer
+          format: int64
+        cost_cents:
+          type: integer
+          format: int64
+        gross_profit_cents:
+          type: integer
+          format: int64
+        margin_bps:
+          type: integer
+          format: int64
+        margin_percent:
+          type: string
+          example: "42.50"
+
+    MarginsReportResponse:
+      type: object
+      required:
+        - period
+        - revenue_cents
+        - cost_cents
+        - gross_profit_cents
+        - margin_bps
+        - margin_percent
+        - items
+      properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
+        revenue_cents:
+          type: integer
+          format: int64
+        cost_cents:
+          type: integer
+          format: int64
+        gross_profit_cents:
+          type: integer
+          format: int64
+        margin_bps:
+          type: integer
+          format: int64
+        margin_percent:
+          type: string
+          example: "42.50"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarginReportItem"
+
+    StockMaterialPositionItem:
+      type: object
+      required:
+        - id
+        - name
+        - base_unit
+        - current_milli
+        - reserved_milli
+        - available_milli
+        - min_milli
+        - valuation_cents
+        - low_stock
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        base_unit:
+          $ref: "#/components/schemas/MaterialBaseUnit"
+        current_milli:
+          type: integer
+          format: int64
+        reserved_milli:
+          type: integer
+          format: int64
+        available_milli:
+          type: integer
+          format: int64
+        min_milli:
+          type: integer
+          format: int64
+        valuation_cents:
+          type: integer
+          format: int64
+        low_stock:
+          type: boolean
+
+    StockVariantPositionItem:
+      type: object
+      required:
+        - id
+        - product_id
+        - product_name
+        - variant_name
+        - current_stock
+        - reserved_stock
+        - available_stock
+        - min_stock
+        - low_stock
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        current_stock:
+          type: integer
+        reserved_stock:
+          type: integer
+        available_stock:
+          type: integer
+        min_stock:
+          type: integer
+        low_stock:
+          type: boolean
+
+    StockReportResponse:
+      type: object
+      required:
+        - period
+        - total_active_materials
+        - low_stock_materials_count
+        - total_material_valuation_cents
+        - materials
+        - total_active_ready_variants
+        - low_stock_variants_count
+        - variants
+        - purchase_spend_cents
+        - loss_cost_cents
+        - production_batches_count
+        - production_units_produced
+        - production_material_cost_cents
+      properties:
+        period:
+          $ref: "#/components/schemas/ReportPeriod"
+        total_active_materials:
+          type: integer
+        low_stock_materials_count:
+          type: integer
+        total_material_valuation_cents:
+          type: integer
+          format: int64
+        materials:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockMaterialPositionItem"
+        total_active_ready_variants:
+          type: integer
+        low_stock_variants_count:
+          type: integer
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockVariantPositionItem"
+        purchase_spend_cents:
+          type: integer
+          format: int64
+        loss_cost_cents:
+          type: integer
+          format: int64
+        production_batches_count:
+          type: integer
+          format: int64
+        production_units_produced:
+          type: integer
+          format: int64
+        production_material_cost_cents:
+          type: integer
+          format: int64
