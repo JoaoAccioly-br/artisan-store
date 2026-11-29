@@ -16,11 +16,18 @@ import (
 )
 
 const defaultDevJWTSecret = "change-me-access-secret-min-32-chars-dev-only"
+const defaultDevPixWebhookSecret = "change-me-pix-webhook-secret"
 
 // StorageDriver identifica o backend de armazenamento de arquivos configurado.
 const (
 	StorageDriverLocal = "local"
 	StorageDriverS3    = "s3"
+)
+
+// PaymentProvider identifica o provedor de pagamentos Pix configurado.
+const (
+	PaymentProviderFake = "fake"
+	PaymentProviderPix  = "pix"
 )
 
 const defaultLocalStoragePublicURL = "http://localhost:8080/uploads"
@@ -59,6 +66,14 @@ type Config struct {
 	StorageS3UsePathStyle         bool          `env:"STORAGE_S3_USE_PATH_STYLE" envDefault:"false"`
 	PixReservationTTL             time.Duration `env:"PIX_RESERVATION_TTL" envDefault:"15m"`
 	ReservationExpirationInterval time.Duration `env:"RESERVATION_EXPIRATION_INTERVAL" envDefault:"30s"`
+	PaymentProvider               string        `env:"PAYMENT_PROVIDER" envDefault:"fake"`
+	PixWebhookSecret              string        `env:"PIX_WEBHOOK_SECRET" envDefault:""`
+	PixKey                        string        `env:"PIX_KEY" envDefault:""`
+	PixMerchantName               string        `env:"PIX_MERCHANT_NAME" envDefault:"Artisan Store"`
+	PixMerchantCity               string        `env:"PIX_MERCHANT_CITY" envDefault:"Sao Paulo"`
+	PixGatewayBaseURL             string        `env:"PIX_GATEWAY_BASE_URL" envDefault:""`
+	PixGatewayAPIKey              string        `env:"PIX_GATEWAY_API_KEY" envDefault:""`
+	PixGatewayTimeout             time.Duration `env:"PIX_GATEWAY_TIMEOUT" envDefault:"10s"`
 	SSEHeartbeatInterval          time.Duration `env:"SSE_HEARTBEAT_INTERVAL" envDefault:"15s"`
 	SSEClientBufferSize           int           `env:"SSE_CLIENT_BUFFER_SIZE" envDefault:"64"`
 }
@@ -96,6 +111,11 @@ func (c Config) LogValue() slog.Value {
 		slog.String("storage_s3_secret_key", "[REDACTED]"),
 		slog.Duration("pix_reservation_ttl", c.PixReservationTTL),
 		slog.Duration("reservation_expiration_interval", c.ReservationExpirationInterval),
+		slog.String("payment_provider", c.PaymentProvider),
+		slog.String("pix_webhook_secret", "[REDACTED]"),
+		slog.String("pix_key", "[REDACTED]"),
+		slog.String("pix_gateway_api_key", "[REDACTED]"),
+		slog.Duration("pix_gateway_timeout", c.PixGatewayTimeout),
 		slog.Duration("sse_heartbeat_interval", c.SSEHeartbeatInterval),
 		slog.Int("sse_client_buffer_size", c.SSEClientBufferSize),
 	)
@@ -223,6 +243,55 @@ func Load() (*Config, error) {
 	if cfg.ReservationExpirationInterval <= 0 {
 		return nil, fmt.Errorf("invalid RESERVATION_EXPIRATION_INTERVAL: %s", cfg.ReservationExpirationInterval)
 	}
+
+	cfg.PaymentProvider = strings.ToLower(strings.TrimSpace(cfg.PaymentProvider))
+	cfg.PixWebhookSecret = strings.TrimSpace(cfg.PixWebhookSecret)
+	cfg.PixKey = strings.TrimSpace(cfg.PixKey)
+	cfg.PixMerchantName = strings.TrimSpace(cfg.PixMerchantName)
+	cfg.PixMerchantCity = strings.TrimSpace(cfg.PixMerchantCity)
+	cfg.PixGatewayBaseURL = strings.TrimSpace(cfg.PixGatewayBaseURL)
+	cfg.PixGatewayAPIKey = strings.TrimSpace(cfg.PixGatewayAPIKey)
+
+	if cfg.PixGatewayTimeout <= 0 {
+		return nil, fmt.Errorf("invalid PIX_GATEWAY_TIMEOUT: %s", cfg.PixGatewayTimeout)
+	}
+	if !cfg.IsDevelopmentOrTest() && cfg.PixWebhookSecret == defaultDevPixWebhookSecret {
+		return nil, fmt.Errorf("invalid PIX_WEBHOOK_SECRET: default development secret cannot be used outside development/test")
+	}
+
+	switch cfg.PaymentProvider {
+	case PaymentProviderFake:
+	case PaymentProviderPix:
+		if cfg.PixWebhookSecret == "" {
+			return nil, fmt.Errorf("invalid PIX_WEBHOOK_SECRET: required when PAYMENT_PROVIDER=pix")
+		}
+		if cfg.PixKey == "" {
+			return nil, fmt.Errorf("invalid PIX_KEY: required when PAYMENT_PROVIDER=pix")
+		}
+		if cfg.PixMerchantName == "" {
+			return nil, fmt.Errorf("invalid PIX_MERCHANT_NAME: required when PAYMENT_PROVIDER=pix")
+		}
+		if cfg.PixMerchantCity == "" {
+			return nil, fmt.Errorf("invalid PIX_MERCHANT_CITY: required when PAYMENT_PROVIDER=pix")
+		}
+		if cfg.PixGatewayBaseURL == "" {
+			return nil, fmt.Errorf("invalid PIX_GATEWAY_BASE_URL: required when PAYMENT_PROVIDER=pix")
+		}
+		if cfg.PixGatewayAPIKey == "" {
+			return nil, fmt.Errorf("invalid PIX_GATEWAY_API_KEY: required when PAYMENT_PROVIDER=pix")
+		}
+		if cfg.IsProduction() {
+			if strings.HasPrefix(strings.ToLower(cfg.PixGatewayBaseURL), "http://") {
+				return nil, fmt.Errorf("invalid PIX_GATEWAY_BASE_URL: plaintext http:// URL is not allowed in production")
+			}
+			if isLocalhostURL(cfg.PixGatewayBaseURL) {
+				return nil, fmt.Errorf("invalid PIX_GATEWAY_BASE_URL: localhost URL cannot be used in production")
+			}
+		}
+	default:
+		return nil, fmt.Errorf("invalid PAYMENT_PROVIDER %q: must be fake or pix", cfg.PaymentProvider)
+	}
+
 	if cfg.SSEHeartbeatInterval <= 0 {
 		return nil, fmt.Errorf("invalid SSE_HEARTBEAT_INTERVAL: %s", cfg.SSEHeartbeatInterval)
 	}

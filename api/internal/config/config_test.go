@@ -32,6 +32,8 @@ func TestLoad_AllDefaults(t *testing.T) {
 		"STORAGE_S3_BUCKET", "STORAGE_S3_ACCESS_KEY", "STORAGE_S3_SECRET_KEY",
 		"STORAGE_S3_USE_PATH_STYLE",
 		"PIX_RESERVATION_TTL", "RESERVATION_EXPIRATION_INTERVAL",
+		"PAYMENT_PROVIDER", "PIX_WEBHOOK_SECRET", "PIX_KEY", "PIX_MERCHANT_NAME",
+		"PIX_MERCHANT_CITY", "PIX_GATEWAY_BASE_URL", "PIX_GATEWAY_API_KEY", "PIX_GATEWAY_TIMEOUT",
 		"SSE_HEARTBEAT_INTERVAL", "SSE_CLIENT_BUFFER_SIZE",
 	} {
 		unsetEnvForTest(t, k)
@@ -75,6 +77,14 @@ func TestLoad_AllDefaults(t *testing.T) {
 	assert.False(t, cfg.StorageS3UsePathStyle)
 	assert.Equal(t, 15*time.Minute, cfg.PixReservationTTL)
 	assert.Equal(t, 30*time.Second, cfg.ReservationExpirationInterval)
+	assert.Equal(t, config.PaymentProviderFake, cfg.PaymentProvider)
+	assert.Empty(t, cfg.PixWebhookSecret)
+	assert.Empty(t, cfg.PixKey)
+	assert.Equal(t, "Artisan Store", cfg.PixMerchantName)
+	assert.Equal(t, "Sao Paulo", cfg.PixMerchantCity)
+	assert.Empty(t, cfg.PixGatewayBaseURL)
+	assert.Empty(t, cfg.PixGatewayAPIKey)
+	assert.Equal(t, 10*time.Second, cfg.PixGatewayTimeout)
 	assert.Equal(t, 15*time.Second, cfg.SSEHeartbeatInterval)
 	assert.Equal(t, 64, cfg.SSEClientBufferSize)
 }
@@ -107,6 +117,14 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	t.Setenv("STORAGE_MAX_UPLOAD_BYTES", "10485760")
 	t.Setenv("PIX_RESERVATION_TTL", "20m")
 	t.Setenv("RESERVATION_EXPIRATION_INTERVAL", "45s")
+	t.Setenv("PAYMENT_PROVIDER", "pix")
+	t.Setenv("PIX_WEBHOOK_SECRET", "prod-webhook-secret-998877")
+	t.Setenv("PIX_KEY", "pix-chave@doceria.com")
+	t.Setenv("PIX_MERCHANT_NAME", "Doceria Artesanal")
+	t.Setenv("PIX_MERCHANT_CITY", "Campinas")
+	t.Setenv("PIX_GATEWAY_BASE_URL", "https://pix.gateway.doceria.com")
+	t.Setenv("PIX_GATEWAY_API_KEY", "gw-api-key-secret-123")
+	t.Setenv("PIX_GATEWAY_TIMEOUT", "15s")
 	t.Setenv("SSE_HEARTBEAT_INTERVAL", "10s")
 	t.Setenv("SSE_CLIENT_BUFFER_SIZE", "128")
 
@@ -137,6 +155,14 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	assert.Equal(t, int64(10485760), cfg.StorageMaxUploadBytes)
 	assert.Equal(t, 20*time.Minute, cfg.PixReservationTTL)
 	assert.Equal(t, 45*time.Second, cfg.ReservationExpirationInterval)
+	assert.Equal(t, config.PaymentProviderPix, cfg.PaymentProvider)
+	assert.Equal(t, "prod-webhook-secret-998877", cfg.PixWebhookSecret)
+	assert.Equal(t, "pix-chave@doceria.com", cfg.PixKey)
+	assert.Equal(t, "Doceria Artesanal", cfg.PixMerchantName)
+	assert.Equal(t, "Campinas", cfg.PixMerchantCity)
+	assert.Equal(t, "https://pix.gateway.doceria.com", cfg.PixGatewayBaseURL)
+	assert.Equal(t, "gw-api-key-secret-123", cfg.PixGatewayAPIKey)
+	assert.Equal(t, 15*time.Second, cfg.PixGatewayTimeout)
 	assert.Equal(t, 10*time.Second, cfg.SSEHeartbeatInterval)
 	assert.Equal(t, 128, cfg.SSEClientBufferSize)
 
@@ -144,6 +170,9 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	logStr := cfg.LogValue().String()
 	assert.NotContains(t, logStr, cfg.JWTAccessSecret)
 	assert.NotContains(t, logStr, cfg.SeedAdminPassword)
+	assert.NotContains(t, logStr, cfg.PixWebhookSecret)
+	assert.NotContains(t, logStr, cfg.PixKey)
+	assert.NotContains(t, logStr, cfg.PixGatewayAPIKey)
 	assert.NotContains(t, logStr, "user:pass")
 }
 
@@ -638,5 +667,111 @@ func TestLoad_Phase5RealtimeAndReservationValidation(t *testing.T) {
 		cfg, err := config.Load()
 		require.NoError(t, err)
 		assert.Equal(t, 1, cfg.SSEClientBufferSize)
+	})
+}
+
+func TestLoad_PaymentConfigValidation(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	setBasePix := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("APP_ENV", "development")
+		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+		t.Setenv("PAYMENT_PROVIDER", "pix")
+		t.Setenv("PIX_WEBHOOK_SECRET", "webhook-secret-real-value-123")
+		t.Setenv("PIX_KEY", "pix@doceria.com")
+		t.Setenv("PIX_MERCHANT_NAME", "Artisan Store")
+		t.Setenv("PIX_MERCHANT_CITY", "Sao Paulo")
+		t.Setenv("PIX_GATEWAY_BASE_URL", "https://pix.gateway.example.com")
+		t.Setenv("PIX_GATEWAY_API_KEY", "gw-api-key-123")
+	}
+
+	t.Run("rejects invalid PAYMENT_PROVIDER", func(t *testing.T) {
+		for _, val := range []string{"   ", "stripe", "mercadopago"} {
+			t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+			t.Setenv("PAYMENT_PROVIDER", val)
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid PAYMENT_PROVIDER")
+		}
+	})
+
+	t.Run("rejects invalid PIX_GATEWAY_TIMEOUT <= 0 and syntax error", func(t *testing.T) {
+		for _, val := range []string{"0s", "-5s"} {
+			t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+			t.Setenv("PIX_GATEWAY_TIMEOUT", val)
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid PIX_GATEWAY_TIMEOUT")
+		}
+
+		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+		t.Setenv("PIX_GATEWAY_TIMEOUT", "slow")
+		_, err := config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "parse environment config")
+	})
+
+	t.Run("rejects default dev PIX_WEBHOOK_SECRET outside development/test", func(t *testing.T) {
+		for _, envName := range []string{"production", "staging"} {
+			t.Setenv("APP_ENV", envName)
+			t.Setenv("DATABASE_URL", "postgres://user:pass@db.doceria.com:5432/doceria?sslmode=require")
+			t.Setenv("JWT_ACCESS_SECRET", "prod-super-secret-key-with-more-than-32-chars")
+			t.Setenv("CORS_ALLOWED_ORIGINS", "https://doceria.com")
+			t.Setenv("STORAGE_PUBLIC_URL", "https://cdn.doceria.com/uploads")
+			t.Setenv("PAYMENT_PROVIDER", "fake")
+			t.Setenv("PIX_WEBHOOK_SECRET", "change-me-pix-webhook-secret")
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid PIX_WEBHOOK_SECRET")
+		}
+	})
+
+	t.Run("pix provider requires all mandatory fields", func(t *testing.T) {
+		requiredCases := []struct {
+			envKey  string
+			errText string
+		}{
+			{envKey: "PIX_WEBHOOK_SECRET", errText: "invalid PIX_WEBHOOK_SECRET"},
+			{envKey: "PIX_KEY", errText: "invalid PIX_KEY"},
+			{envKey: "PIX_MERCHANT_NAME", errText: "invalid PIX_MERCHANT_NAME"},
+			{envKey: "PIX_MERCHANT_CITY", errText: "invalid PIX_MERCHANT_CITY"},
+			{envKey: "PIX_GATEWAY_BASE_URL", errText: "invalid PIX_GATEWAY_BASE_URL"},
+			{envKey: "PIX_GATEWAY_API_KEY", errText: "invalid PIX_GATEWAY_API_KEY"},
+		}
+		for _, tc := range requiredCases {
+			setBasePix(t)
+			t.Setenv(tc.envKey, "   ")
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tc.errText)
+		}
+	})
+
+	t.Run("pix provider rejects plaintext http and localhost gateway URL in production", func(t *testing.T) {
+		setProdPix := func(t *testing.T, gwURL string) {
+			t.Helper()
+			setBasePix(t)
+			t.Setenv("APP_ENV", "production")
+			t.Setenv("DATABASE_URL", "postgres://user:pass@db.doceria.com:5432/doceria?sslmode=require")
+			t.Setenv("JWT_ACCESS_SECRET", "prod-super-secret-key-with-more-than-32-chars")
+			t.Setenv("CORS_ALLOWED_ORIGINS", "https://doceria.com")
+			t.Setenv("STORAGE_PUBLIC_URL", "https://cdn.doceria.com/uploads")
+			t.Setenv("PIX_GATEWAY_BASE_URL", gwURL)
+		}
+
+		setProdPix(t, "http://pix.gateway.example.com")
+		_, err := config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "plaintext http://")
+
+		setProdPix(t, "https://localhost:9000")
+		_, err = config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "localhost")
 	})
 }

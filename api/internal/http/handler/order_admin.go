@@ -102,8 +102,10 @@ func (s *Server) AdminCreateOrder(ctx context.Context, request oapi.AdminCreateO
 	}
 
 	var deliveryFeeCents int64
+	deliveryFeeSet := false
 	if request.Body.DeliveryFeeCents != nil {
 		deliveryFeeCents = *request.Body.DeliveryFeeCents
+		deliveryFeeSet = true
 	}
 	var discountCents int64
 	if request.Body.DiscountCents != nil {
@@ -121,6 +123,7 @@ func (s *Server) AdminCreateOrder(ctx context.Context, request oapi.AdminCreateO
 		PaymentMethod:    paymentMethod,
 		ChangeForCents:   request.Body.ChangeForCents,
 		DeliveryFeeCents: deliveryFeeCents,
+		DeliveryFeeSet:   deliveryFeeSet,
 		DiscountCents:    discountCents,
 		Notes:            derefString(request.Body.Notes),
 		ScheduledFor:     request.Body.ScheduledFor,
@@ -298,6 +301,8 @@ func toOAPIOrder(o domain.Order) oapi.OrderResponse {
 		CancelledAt:          o.CancelledAt,
 		Items:                items,
 		LowStockAlerts:       toOAPIStockAlerts(o.LowStockAlerts),
+		Payment:              toOAPIOrderPaymentSummary(o.Payment),
+		Delivery:             toOAPIOrderDeliverySummary(o.Delivery),
 		CreatedAt:            o.CreatedAt,
 		UpdatedAt:            o.UpdatedAt,
 	}

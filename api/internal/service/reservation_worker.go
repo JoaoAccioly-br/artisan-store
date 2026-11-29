@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -135,6 +136,30 @@ func (w *ReservationWorker) ProcessExpiredOnce(ctx context.Context) (int, error)
 		for _, orderRow := range expiredRows {
 			if relErr := releaseOrderReservationsTx(ctx, q, orderRow.ID); relErr != nil {
 				return relErr
+			}
+
+			if expPayErr := q.ExpirePendingPaymentsByOrderID(ctx, orderRow.ID); expPayErr != nil {
+				return domain.NewInternalError("Erro ao expirar pagamentos Pix pendentes", expPayErr)
+			}
+
+			if orderRow.OrderType == string(domain.OrderTypeDelivery) {
+				delRow, delErr := q.GetDeliveryByOrderIDForUpdate(ctx, orderRow.ID)
+				if delErr != nil && !errors.Is(delErr, pgx.ErrNoRows) {
+					return domain.NewInternalError("Erro ao consultar entrega do pedido Pix expirado", delErr)
+				}
+				if delErr == nil &&
+					delRow.Status != string(domain.DeliveryStatusDelivered) &&
+					delRow.Status != string(domain.DeliveryStatusFailed) {
+					if _, updDelErr := q.UpdateDeliveryStatus(ctx, sqlc.UpdateDeliveryStatusParams{
+						ID:            delRow.ID,
+						Status:        string(domain.DeliveryStatusFailed),
+						FailureReason: defaultExpiredPixCancelReason,
+						DispatchedAt:  delRow.DispatchedAt,
+						DeliveredAt:   delRow.DeliveredAt,
+					}); updDelErr != nil {
+						return domain.NewInternalError("Erro ao marcar entrega como falhou na expiração do Pix", updDelErr)
+					}
+				}
 			}
 
 			updatedRow, updErr := q.UpdateOrderState(ctx, sqlc.UpdateOrderStateParams{

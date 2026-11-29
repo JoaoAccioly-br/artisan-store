@@ -17,6 +17,7 @@ import (
 	"github.com/joao-accioly/artisan-store/api/internal/config"
 	"github.com/joao-accioly/artisan-store/api/internal/domain"
 	apphttp "github.com/joao-accioly/artisan-store/api/internal/http"
+	"github.com/joao-accioly/artisan-store/api/internal/payment"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/db"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/logger"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/storage"
@@ -94,12 +95,37 @@ func run() error {
 	)
 	orderPublisher := apphttp.NewOrderEventBridge(broker, log)
 
+	paymentProvider, err := initPaymentProvider(cfg)
+	if err != nil {
+		return err
+	}
+
 	orderService, err := service.NewOrderService(
 		pool,
 		orderPublisher,
-		service.OrderServiceConfig{DefaultPixReservationTTL: cfg.PixReservationTTL},
+		service.OrderServiceConfig{
+			DefaultPixReservationTTL: cfg.PixReservationTTL,
+			PaymentProvider:          paymentProvider,
+		},
 		log,
 	)
+	if err != nil {
+		return err
+	}
+
+	customerService, err := service.NewCustomerService(pool, log)
+	if err != nil {
+		return err
+	}
+	deliveryService, err := service.NewDeliveryService(pool, orderPublisher, log)
+	if err != nil {
+		return err
+	}
+	paymentService, err := service.NewPaymentService(pool, paymentProvider, orderPublisher, log)
+	if err != nil {
+		return err
+	}
+	reportService, err := service.NewReportService(pool, log)
 	if err != nil {
 		return err
 	}
@@ -149,6 +175,10 @@ func run() error {
 		Catalog:              catalogService,
 		Inventory:            inventoryService,
 		Orders:               orderService,
+		Customers:            customerService,
+		Deliveries:           deliveryService,
+		Payments:             paymentService,
+		Reports:              reportService,
 		Realtime:             broker,
 		SSEHeartbeatInterval: cfg.SSEHeartbeatInterval,
 		MaxUploadBytes:       cfg.StorageMaxUploadBytes,
@@ -227,5 +257,29 @@ func initStorage(ctx context.Context, cfg *config.Config) (storage.Storage, http
 		return s3Store, nil, nil
 	default:
 		return nil, nil, fmt.Errorf("unsupported storage driver %q", cfg.StorageDriver)
+	}
+}
+
+func initPaymentProvider(cfg *config.Config) (payment.Provider, error) {
+	switch cfg.PaymentProvider {
+	case config.PaymentProviderFake:
+		return payment.NewFakeProvider(payment.FakeProviderConfig{
+			WebhookSecret: cfg.PixWebhookSecret,
+			PixKey:        cfg.PixKey,
+			MerchantName:  cfg.PixMerchantName,
+			MerchantCity:  cfg.PixMerchantCity,
+		}), nil
+	case config.PaymentProviderPix:
+		return payment.NewPixHTTPProvider(payment.PixHTTPConfig{
+			BaseURL:       cfg.PixGatewayBaseURL,
+			APIKey:        cfg.PixGatewayAPIKey,
+			WebhookSecret: cfg.PixWebhookSecret,
+			PixKey:        cfg.PixKey,
+			MerchantName:  cfg.PixMerchantName,
+			MerchantCity:  cfg.PixMerchantCity,
+			Timeout:       cfg.PixGatewayTimeout,
+		})
+	default:
+		return nil, fmt.Errorf("unsupported payment provider %q", cfg.PaymentProvider)
 	}
 }

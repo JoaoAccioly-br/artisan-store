@@ -21,6 +21,61 @@ type Category struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type Customer struct {
+	ID           uuid.UUID          `json:"id"`
+	Name         string             `json:"name"`
+	Phone        string             `json:"phone"`
+	Email        string             `json:"email"`
+	Notes        string             `json:"notes"`
+	AnonymizedAt pgtype.Timestamptz `json:"anonymized_at"`
+	CreatedAt    time.Time          `json:"created_at"`
+	UpdatedAt    time.Time          `json:"updated_at"`
+}
+
+type CustomerAddress struct {
+	ID           uuid.UUID `json:"id"`
+	CustomerID   uuid.UUID `json:"customer_id"`
+	Street       string    `json:"street"`
+	Number       string    `json:"number"`
+	Complement   string    `json:"complement"`
+	Neighborhood string    `json:"neighborhood"`
+	City         string    `json:"city"`
+	State        string    `json:"state"`
+	ZipCode      string    `json:"zip_code"`
+	Reference    string    `json:"reference"`
+	IsDefault    bool      `json:"is_default"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+}
+
+type Delivery struct {
+	ID               uuid.UUID          `json:"id"`
+	OrderID          uuid.UUID          `json:"order_id"`
+	DriverID         pgtype.UUID        `json:"driver_id"`
+	DeliveryZoneID   pgtype.UUID        `json:"delivery_zone_id"`
+	AddressSnapshot  []byte             `json:"address_snapshot"`
+	Status           string             `json:"status"`
+	FeeCents         int64              `json:"fee_cents"`
+	EstimatedMinutes pgtype.Int4        `json:"estimated_minutes"`
+	FailureReason    string             `json:"failure_reason"`
+	DispatchedAt     pgtype.Timestamptz `json:"dispatched_at"`
+	DeliveredAt      pgtype.Timestamptz `json:"delivered_at"`
+	CreatedAt        time.Time          `json:"created_at"`
+	UpdatedAt        time.Time          `json:"updated_at"`
+}
+
+type DeliveryZone struct {
+	ID               uuid.UUID `json:"id"`
+	Neighborhood     string    `json:"neighborhood"`
+	CepStart         string    `json:"cep_start"`
+	CepEnd           string    `json:"cep_end"`
+	FeeCents         int64     `json:"fee_cents"`
+	EstimatedMinutes int32     `json:"estimated_minutes"`
+	Active           bool      `json:"active"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
 type Material struct {
 	ID                 uuid.UUID   `json:"id"`
 	SupplierID         pgtype.UUID `json:"supplier_id"`
@@ -97,6 +152,23 @@ type OrderStockReservation struct {
 	Status     string    `json:"status"`
 	CreatedAt  time.Time `json:"created_at"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+type Payment struct {
+	ID            uuid.UUID          `json:"id"`
+	OrderID       uuid.UUID          `json:"order_id"`
+	Provider      string             `json:"provider"`
+	Method        string             `json:"method"`
+	Status        string             `json:"status"`
+	AmountCents   int64              `json:"amount_cents"`
+	Txid          pgtype.Text        `json:"txid"`
+	ExternalRef   pgtype.Text        `json:"external_ref"`
+	QrCodePayload string             `json:"qr_code_payload"`
+	ExpiresAt     pgtype.Timestamptz `json:"expires_at"`
+	PaidAt        pgtype.Timestamptz `json:"paid_at"`
+	RefundedAt    pgtype.Timestamptz `json:"refunded_at"`
+	CreatedAt     time.Time          `json:"created_at"`
+	UpdatedAt     time.Time          `json:"updated_at"`
 }
 
 type Product struct {

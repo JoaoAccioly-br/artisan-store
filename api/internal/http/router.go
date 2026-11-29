@@ -29,6 +29,10 @@ type RouterDeps struct {
 	Catalog              handler.CatalogUseCase
 	Inventory            handler.InventoryUseCase
 	Orders               handler.OrderUseCase
+	Customers            handler.CustomerUseCase
+	Deliveries           handler.DeliveryUseCase
+	Payments             handler.PaymentUseCase
+	Reports              handler.ReportUseCase
 	Realtime             realtime.Subscriber
 	SSEHeartbeatInterval time.Duration
 	MaxUploadBytes       int64
@@ -50,6 +54,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 	r.Use(middleware.RateLimitForPaths(cfg.AuthRateLimitRPM, log, isAuthRateLimitedRoute))
 	r.Use(middleware.RateLimitForPaths(cfg.PublicOrderRateLimitRPM, log, middleware.IsPublicOrderRateLimitedRoute))
 	r.Use(middleware.BodyLimit(middleware.DefaultMaxBodyBytes, deps.MaxUploadBytes))
+	r.Use(middleware.CaptureRawBodyForPaths(middleware.DefaultMaxBodyBytes, log, middleware.IsPixWebhookRoute))
 	r.Use(middleware.AdminAuthPreCheck(deps.JWTManager, log))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
@@ -74,6 +79,10 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 		Catalog:              deps.Catalog,
 		Inventory:            deps.Inventory,
 		Orders:               deps.Orders,
+		Customers:            deps.Customers,
+		Deliveries:           deps.Deliveries,
+		Payments:             deps.Payments,
+		Reports:              deps.Reports,
 		Realtime:             deps.Realtime,
 		SSEHeartbeatInterval: deps.SSEHeartbeatInterval,
 		MaxUploadBytes:       deps.MaxUploadBytes,
@@ -127,6 +136,12 @@ func handleRequestBindError(w http.ResponseWriter, r *http.Request, log *slog.Lo
 	var maxBytesErr *http.MaxBytesError
 	if errors.As(err, &maxBytesErr) {
 		response.Error(w, log, domain.NewPayloadTooLargeError("Corpo da requisição excede o limite máximo permitido"))
+		return
+	}
+
+	var reqHeaderErr *oapi.RequiredHeaderError
+	if errors.As(err, &reqHeaderErr) && strings.EqualFold(reqHeaderErr.ParamName, "X-Webhook-Signature") {
+		response.Error(w, log, domain.NewInvalidWebhookSignatureError("Cabeçalho X-Webhook-Signature ausente"))
 		return
 	}
 

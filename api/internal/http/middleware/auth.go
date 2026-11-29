@@ -65,15 +65,18 @@ func DefaultOperationPolicies() map[string]OperationPolicy {
 	adminOnly := []domain.Role{domain.RoleAdmin}
 	adminAndKitchen := []domain.Role{domain.RoleAdmin, domain.RoleCozinha}
 	adminAndAttendant := []domain.Role{domain.RoleAdmin, domain.RoleAtendente}
+	adminAttendantDriver := []domain.Role{domain.RoleAdmin, domain.RoleAtendente, domain.RoleEntregador}
 
 	return map[string]OperationPolicy{
 		// System & Public
-		"getHealthz":        {Public: true},
-		"publicGetStore":    {Public: true},
-		"publicGetMenu":     {Public: true},
-		"publicGetProduct":  {Public: true},
-		"publicCreateOrder": {Public: true},
-		"publicGetOrder":    {Public: true},
+		"getHealthz":          {Public: true},
+		"publicGetStore":      {Public: true},
+		"publicGetMenu":       {Public: true},
+		"publicGetProduct":    {Public: true},
+		"publicCreateOrder":   {Public: true},
+		"publicGetOrder":      {Public: true},
+		"publicQuoteDelivery": {Public: true},
+		"publicPixWebhook":    {Public: true},
 
 		// Auth
 		"adminLogin":        {Public: true},
@@ -142,6 +145,40 @@ func DefaultOperationPolicies() map[string]OperationPolicy {
 		"adminCreateOrder":       {AllowedRoles: adminAndAttendant},
 		"adminCancelOrder":       {AllowedRoles: adminAndAttendant},
 		"adminUpdateOrderStatus": {AllowedRoles: domain.AllRoles},
+
+		// Delivery Zones
+		"adminListDeliveryZones":  {AllowedRoles: domain.AllRoles},
+		"adminGetDeliveryZone":    {AllowedRoles: domain.AllRoles},
+		"adminCreateDeliveryZone": {AllowedRoles: adminOnly},
+		"adminUpdateDeliveryZone": {AllowedRoles: adminOnly},
+		"adminDeleteDeliveryZone": {AllowedRoles: adminOnly},
+
+		// Deliveries
+		"adminListDeliveries":       {AllowedRoles: adminAttendantDriver},
+		"adminGetDelivery":          {AllowedRoles: adminAttendantDriver},
+		"adminAssignDeliveryDriver": {AllowedRoles: adminAndAttendant},
+		"adminUpdateDeliveryStatus": {AllowedRoles: adminAttendantDriver},
+
+		// Customers & Addresses
+		"adminListCustomers":         {AllowedRoles: adminAndAttendant},
+		"adminCreateCustomer":        {AllowedRoles: adminAndAttendant},
+		"adminGetCustomer":           {AllowedRoles: adminAndAttendant},
+		"adminUpdateCustomer":        {AllowedRoles: adminAndAttendant},
+		"adminListCustomerOrders":    {AllowedRoles: adminAndAttendant},
+		"adminAnonymizeCustomer":     {AllowedRoles: adminOnly},
+		"adminListCustomerAddresses": {AllowedRoles: adminAndAttendant},
+		"adminCreateCustomerAddress": {AllowedRoles: adminAndAttendant},
+		"adminUpdateCustomerAddress": {AllowedRoles: adminAndAttendant},
+		"adminDeleteCustomerAddress": {AllowedRoles: adminAndAttendant},
+
+		// Payments
+		"adminListOrderPayments": {AllowedRoles: adminAndAttendant},
+
+		// Reports
+		"adminGetSalesReport":       {AllowedRoles: adminOnly},
+		"adminGetTopProductsReport": {AllowedRoles: adminOnly},
+		"adminGetMarginsReport":     {AllowedRoles: adminOnly},
+		"adminGetStockReport":       {AllowedRoles: adminAndKitchen},
 	}
 }
 

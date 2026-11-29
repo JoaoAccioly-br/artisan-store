@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -96,6 +97,48 @@ type OrderUseCase interface {
 	CancelOrder(ctx context.Context, actorID uuid.UUID, orderID uuid.UUID, input service.CancelOrderInput) (*domain.Order, error)
 }
 
+// CustomerUseCase define as operações administrativas de cadastro de cliente, endereços, histórico e anonimização LGPD.
+type CustomerUseCase interface {
+	ListCustomers(ctx context.Context, search *string, includeAnonymized bool, page, pageSize int) ([]domain.Customer, domain.PaginationMeta, error)
+	CreateCustomer(ctx context.Context, input service.CreateCustomerInput) (*domain.Customer, error)
+	GetCustomer(ctx context.Context, customerID uuid.UUID) (*domain.Customer, error)
+	UpdateCustomer(ctx context.Context, customerID uuid.UUID, input service.UpdateCustomerInput) (*domain.Customer, error)
+	ListCustomerOrders(ctx context.Context, customerID uuid.UUID, page, pageSize int) ([]domain.Order, domain.PaginationMeta, error)
+	AnonymizeCustomer(ctx context.Context, customerID uuid.UUID) (*domain.Customer, error)
+	ListCustomerAddresses(ctx context.Context, customerID uuid.UUID) ([]domain.CustomerAddress, error)
+	CreateCustomerAddress(ctx context.Context, customerID uuid.UUID, input service.CreateCustomerAddressInput) (*domain.CustomerAddress, error)
+	UpdateCustomerAddress(ctx context.Context, customerID, addressID uuid.UUID, input service.UpdateCustomerAddressInput) (*domain.CustomerAddress, error)
+	DeleteCustomerAddress(ctx context.Context, customerID, addressID uuid.UUID) error
+}
+
+// DeliveryUseCase define as operações públicas e administrativas de zonas de entrega e entregas.
+type DeliveryUseCase interface {
+	QuoteDelivery(ctx context.Context, zipCode, neighborhood string) (*domain.DeliveryQuote, error)
+	ListDeliveryZones(ctx context.Context, active *bool, page, pageSize int) ([]domain.DeliveryZone, domain.PaginationMeta, error)
+	GetDeliveryZone(ctx context.Context, zoneID uuid.UUID) (*domain.DeliveryZone, error)
+	CreateDeliveryZone(ctx context.Context, input service.CreateDeliveryZoneInput) (*domain.DeliveryZone, error)
+	UpdateDeliveryZone(ctx context.Context, zoneID uuid.UUID, input service.UpdateDeliveryZoneInput) (*domain.DeliveryZone, error)
+	DeleteDeliveryZone(ctx context.Context, zoneID uuid.UUID) error
+	ListDeliveries(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, filter service.DeliveryListFilter, page, pageSize int) ([]domain.Delivery, domain.PaginationMeta, error)
+	GetDelivery(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, deliveryID uuid.UUID) (*domain.Delivery, error)
+	AssignDeliveryDriver(ctx context.Context, deliveryID, driverID uuid.UUID) (*domain.Delivery, error)
+	UpdateDeliveryStatus(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, deliveryID uuid.UUID, input service.UpdateDeliveryStatusInput) (*domain.Delivery, error)
+}
+
+// PaymentUseCase define as operações de consulta de pagamentos e processamento de webhooks Pix.
+type PaymentUseCase interface {
+	ListOrderPayments(ctx context.Context, orderID uuid.UUID) ([]domain.Payment, error)
+	HandlePixWebhook(ctx context.Context, headers http.Header, rawBody []byte) (string, error)
+}
+
+// ReportUseCase define as operações gerenciais de relatórios.
+type ReportUseCase interface {
+	GetSalesReport(ctx context.Context, fromRaw, toRaw, granularityRaw *string) (*domain.SalesReport, error)
+	GetTopProductsReport(ctx context.Context, fromRaw, toRaw *string, limit int) (*domain.TopProductsReport, error)
+	GetMarginsReport(ctx context.Context, fromRaw, toRaw *string, limit int) (*domain.MarginsReport, error)
+	GetStockReport(ctx context.Context, fromRaw, toRaw *string) (*domain.StockReport, error)
+}
+
 // ServerDeps agrupa as dependências dos handlers da API.
 type ServerDeps struct {
 	DB                   DBPinger
@@ -104,6 +147,10 @@ type ServerDeps struct {
 	Catalog              CatalogUseCase
 	Inventory            InventoryUseCase
 	Orders               OrderUseCase
+	Customers            CustomerUseCase
+	Deliveries           DeliveryUseCase
+	Payments             PaymentUseCase
+	Reports              ReportUseCase
 	Realtime             realtime.Subscriber
 	SSEHeartbeatInterval time.Duration
 	MaxUploadBytes       int64
@@ -118,6 +165,10 @@ type Server struct {
 	catalog              CatalogUseCase
 	inventory            InventoryUseCase
 	orders               OrderUseCase
+	customers            CustomerUseCase
+	deliveries           DeliveryUseCase
+	payments             PaymentUseCase
+	reports              ReportUseCase
 	realtime             realtime.Subscriber
 	sseHeartbeatInterval time.Duration
 	maxUploadBytes       int64
@@ -142,6 +193,10 @@ func NewServer(deps ServerDeps) *Server {
 		catalog:              deps.Catalog,
 		inventory:            deps.Inventory,
 		orders:               deps.Orders,
+		customers:            deps.Customers,
+		deliveries:           deps.Deliveries,
+		payments:             deps.Payments,
+		reports:              deps.Reports,
 		realtime:             deps.Realtime,
 		sseHeartbeatInterval: heartbeatInterval,
 		maxUploadBytes:       maxBytes,

@@ -827,6 +827,63 @@ func (q *Queries) ListRecipesByVariantIDsForKeyShare(ctx context.Context, varian
 	return items, nil
 }
 
+const scrubDeliveryAddressSnapshotByCustomerID = `-- name: ScrubDeliveryAddressSnapshotByCustomerID :exec
+UPDATE deliveries d
+SET
+    address_snapshot = jsonb_build_object(
+        'street', 'Anonimizado',
+        'number', 'S/N',
+        'complement', '',
+        'neighborhood', COALESCE(d.address_snapshot->>'neighborhood', ''),
+        'city', COALESCE(d.address_snapshot->>'city', ''),
+        'state', COALESCE(d.address_snapshot->>'state', ''),
+        'zip_code', COALESCE(d.address_snapshot->>'zip_code', ''),
+        'reference', ''
+    ),
+    updated_at = NOW()
+FROM orders o
+WHERE d.order_id = o.id
+  AND o.customer_id = $1
+`
+
+func (q *Queries) ScrubDeliveryAddressSnapshotByCustomerID(ctx context.Context, customerID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, scrubDeliveryAddressSnapshotByCustomerID, customerID)
+	return err
+}
+
+const scrubOrderCustomerPIIByCustomerID = `-- name: ScrubOrderCustomerPIIByCustomerID :exec
+UPDATE orders
+SET
+    customer_name = $2,
+    customer_phone = '',
+    customer_email = '',
+    delivery_address = CASE
+        WHEN delivery_address IS NULL THEN NULL
+        ELSE jsonb_build_object(
+            'street', 'Anonimizado',
+            'number', 'S/N',
+            'complement', '',
+            'neighborhood', COALESCE(delivery_address->>'neighborhood', ''),
+            'city', COALESCE(delivery_address->>'city', ''),
+            'state', COALESCE(delivery_address->>'state', ''),
+            'zip_code', COALESCE(delivery_address->>'zip_code', ''),
+            'reference', ''
+        )
+    END,
+    updated_at = NOW()
+WHERE customer_id = $1
+`
+
+type ScrubOrderCustomerPIIByCustomerIDParams struct {
+	CustomerID   pgtype.UUID `json:"customer_id"`
+	CustomerName string      `json:"customer_name"`
+}
+
+func (q *Queries) ScrubOrderCustomerPIIByCustomerID(ctx context.Context, arg ScrubOrderCustomerPIIByCustomerIDParams) error {
+	_, err := q.db.Exec(ctx, scrubOrderCustomerPIIByCustomerID, arg.CustomerID, arg.CustomerName)
+	return err
+}
+
 const updateMaterialStockBalances = `-- name: UpdateMaterialStockBalances :one
 UPDATE materials
 SET
