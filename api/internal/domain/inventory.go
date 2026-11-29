@@ -296,12 +296,12 @@ type StockMovement struct {
 
 // StockAlert sinaliza um material ou variante com saldo disponível igual ou inferior ao mínimo.
 type StockAlert struct {
-	TargetType StockTargetType
-	TargetID   uuid.UUID
-	Name       string
-	Unit       string
-	Available  int64
-	MinStock   int64
+	TargetType StockTargetType `json:"target_type"`
+	TargetID   uuid.UUID       `json:"target_id"`
+	Name       string          `json:"name"`
+	Unit       string          `json:"unit"`
+	Available  int64           `json:"available"`
+	MinStock   int64           `json:"min_stock"`
 }
 
 // MicroCentsToCentsRoundHalfUp converte micro-centavos para centavos com arredondamento half-up exato.

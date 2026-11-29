@@ -46,6 +46,8 @@ func TestDefaultOperationPolicies(t *testing.T) {
 		"publicGetStore",
 		"publicGetMenu",
 		"publicGetProduct",
+		"publicCreateOrder",
+		"publicGetOrder",
 		"adminLogin",
 		"adminRefreshToken",
 	}
@@ -63,12 +65,27 @@ func TestDefaultOperationPolicies(t *testing.T) {
 		"adminGetCategory",
 		"adminListProducts",
 		"adminGetProduct",
+		"adminListOrders",
+		"adminGetOrder",
+		"adminStreamOrders",
+		"adminUpdateOrderStatus",
 	}
 	for _, op := range allRolesOps {
 		p, exists := policies[op]
 		require.True(t, exists, "missing all-roles policy for %s", op)
 		assert.False(t, p.Public, "expected %s to require auth", op)
 		assert.Equal(t, domain.AllRoles, p.AllowedRoles, "expected AllRoles for %s", op)
+	}
+
+	adminAndAttendantOps := []string{
+		"adminCreateOrder",
+		"adminCancelOrder",
+	}
+	for _, op := range adminAndAttendantOps {
+		p, exists := policies[op]
+		require.True(t, exists, "missing admin+atendente policy for %s", op)
+		assert.False(t, p.Public, "expected %s to require auth", op)
+		assert.Equal(t, []domain.Role{domain.RoleAdmin, domain.RoleAtendente}, p.AllowedRoles, "expected admin+atendente for %s", op)
 	}
 
 	adminOnlyOps := []string{
@@ -542,6 +559,116 @@ func TestNewStrictAuthMiddleware(t *testing.T) {
 			require.NoError(t, mwErr, "op=%s", opID)
 			assert.Equal(t, "ok", resp)
 			assert.True(t, called)
+		}
+	})
+
+	t.Run("Phase 5 RBAC: public order endpoints pass without token", func(t *testing.T) {
+		for _, opID := range []string{"PublicCreateOrder", "PublicGetOrder"} {
+			called := false
+			next := func(_ context.Context, _ http.ResponseWriter, _ *http.Request, _ any) (any, error) {
+				called = true
+				return "ok", nil
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/public/orders", nil)
+			resp, mwErr := mw(next, opID)(context.Background(), httptest.NewRecorder(), req, nil)
+			require.NoError(t, mwErr, "op=%s", opID)
+			assert.Equal(t, "ok", resp)
+			assert.True(t, called)
+		}
+	})
+
+	t.Run("Phase 5 RBAC: all roles succeed on order read, stream and status update", func(t *testing.T) {
+		allRoleOrderOps := []string{
+			"AdminListOrders",
+			"AdminGetOrder",
+			"AdminStreamOrders",
+			"AdminUpdateOrderStatus",
+		}
+
+		for _, actor := range []struct {
+			id    uuid.UUID
+			role  domain.Role
+			token string
+		}{
+			{id: adminID, role: domain.RoleAdmin, token: adminToken},
+			{id: atendenteID, role: domain.RoleAtendente, token: atendenteToken},
+			{id: cozinhaID, role: domain.RoleCozinha, token: cozinhaToken},
+			{id: entregadorID, role: domain.RoleEntregador, token: entregadorToken},
+		} {
+			for _, opID := range allRoleOrderOps {
+				var capturedUser middleware.AuthenticatedUser
+				next := func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, _ any) (any, error) {
+					capturedUser, _ = middleware.GetAuthenticatedUser(ctx)
+					return "ok", nil
+				}
+
+				req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/orders", nil)
+				req.Header.Set("Authorization", "Bearer "+actor.token)
+				resp, mwErr := mw(next, opID)(context.Background(), httptest.NewRecorder(), req, nil)
+				require.NoError(t, mwErr, "role=%s op=%s", actor.role, opID)
+				assert.Equal(t, "ok", resp)
+				assert.Equal(t, actor.id, capturedUser.ID)
+				assert.Equal(t, actor.role, capturedUser.Role)
+			}
+		}
+	})
+
+	t.Run("Phase 5 RBAC: admin and atendente create/cancel orders while cozinha and entregador get 403 FORBIDDEN", func(t *testing.T) {
+		attendantOrderOps := []string{
+			"AdminCreateOrder",
+			"AdminCancelOrder",
+		}
+
+		for _, actor := range []struct {
+			id    uuid.UUID
+			role  domain.Role
+			token string
+		}{
+			{id: adminID, role: domain.RoleAdmin, token: adminToken},
+			{id: atendenteID, role: domain.RoleAtendente, token: atendenteToken},
+		} {
+			for _, opID := range attendantOrderOps {
+				var capturedUser middleware.AuthenticatedUser
+				next := func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, _ any) (any, error) {
+					capturedUser, _ = middleware.GetAuthenticatedUser(ctx)
+					return "ok", nil
+				}
+
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/orders", nil)
+				req.Header.Set("Authorization", "Bearer "+actor.token)
+				resp, mwErr := mw(next, opID)(context.Background(), httptest.NewRecorder(), req, nil)
+				require.NoError(t, mwErr, "role=%s op=%s", actor.role, opID)
+				assert.Equal(t, "ok", resp)
+				assert.Equal(t, actor.id, capturedUser.ID)
+				assert.Equal(t, actor.role, capturedUser.Role)
+			}
+		}
+
+		for _, roleToken := range []struct {
+			role  string
+			token string
+		}{
+			{role: "cozinha", token: cozinhaToken},
+			{role: "entregador", token: entregadorToken},
+		} {
+			for _, opID := range attendantOrderOps {
+				called := false
+				next := func(context.Context, http.ResponseWriter, *http.Request, any) (any, error) {
+					called = true
+					return nil, nil
+				}
+
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/orders", nil)
+				req.Header.Set("Authorization", "Bearer "+roleToken.token)
+				_, mwErr := mw(next, opID)(context.Background(), httptest.NewRecorder(), req, nil)
+				assert.False(t, called, "role=%s op=%s should not pass", roleToken.role, opID)
+				require.Error(t, mwErr, "role=%s op=%s should fail", roleToken.role, opID)
+
+				domErr, ok := domain.AsDomainError(mwErr)
+				require.True(t, ok)
+				assert.Equal(t, domain.CodeForbidden, domErr.Code, "role=%s op=%s", roleToken.role, opID)
+			}
 		}
 	})
 }

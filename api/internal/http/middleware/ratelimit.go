@@ -71,3 +71,9 @@ func clientIPKey(r *http.Request) (string, error) {
 	}
 	return httprate.CanonicalizeIP(ip), nil
 }
+
+// IsPublicOrderRateLimitedRoute identifica requisições públicas de criação de pedido
+// sujeitas ao limite estrito de requisições por IP.
+func IsPublicOrderRateLimitedRoute(r *http.Request) bool {
+	return r != nil && r.Method == http.MethodPost && r.URL.Path == "/api/v1/public/orders"
+}

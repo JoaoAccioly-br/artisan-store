@@ -20,6 +20,7 @@ import (
 	"github.com/joao-accioly/artisan-store/api/internal/platform/db"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/logger"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/storage"
+	"github.com/joao-accioly/artisan-store/api/internal/realtime"
 	"github.com/joao-accioly/artisan-store/api/internal/repository/sqlc"
 	"github.com/joao-accioly/artisan-store/api/internal/security"
 	"github.com/joao-accioly/artisan-store/api/internal/service"
@@ -87,6 +88,46 @@ func run() error {
 		return err
 	}
 
+	broker := realtime.NewInMemoryBroker(
+		realtime.WithBufferSize(cfg.SSEClientBufferSize),
+		realtime.WithLogger(log),
+	)
+	orderPublisher := apphttp.NewOrderEventBridge(broker, log)
+
+	orderService, err := service.NewOrderService(
+		pool,
+		orderPublisher,
+		service.OrderServiceConfig{DefaultPixReservationTTL: cfg.PixReservationTTL},
+		log,
+	)
+	if err != nil {
+		return err
+	}
+
+	reservationWorker, err := service.NewReservationWorker(
+		pool,
+		orderPublisher,
+		service.ReservationWorkerConfig{Interval: cfg.ReservationExpirationInterval},
+		log,
+	)
+	if err != nil {
+		return err
+	}
+
+	workerCtx, cancelWorker := context.WithCancel(context.Background())
+	workerDone := make(chan struct{})
+	go func() {
+		defer close(workerDone)
+		reservationWorker.Run(workerCtx)
+	}()
+	defer func() {
+		cancelWorker()
+		<-workerDone
+		if closeErr := broker.Close(); closeErr != nil {
+			log.Warn("failed to close realtime broker", slog.String("error", closeErr.Error()))
+		}
+	}()
+
 	queries := sqlc.New(pool)
 	userStatusChecker := func(ctx context.Context, userID uuid.UUID) (domain.Role, bool, error) {
 		u, err := queries.GetUserByID(ctx, userID)
@@ -100,15 +141,18 @@ func run() error {
 	}
 
 	router := apphttp.NewRouter(cfg, log, apphttp.RouterDeps{
-		DB:                pool,
-		JWTManager:        jwtManager,
-		UserStatusChecker: userStatusChecker,
-		Auth:              authService,
-		Users:             userService,
-		Catalog:           catalogService,
-		Inventory:         inventoryService,
-		MaxUploadBytes:    cfg.StorageMaxUploadBytes,
-		UploadHandler:     uploadHandler,
+		DB:                   pool,
+		JWTManager:           jwtManager,
+		UserStatusChecker:    userStatusChecker,
+		Auth:                 authService,
+		Users:                userService,
+		Catalog:              catalogService,
+		Inventory:            inventoryService,
+		Orders:               orderService,
+		Realtime:             broker,
+		SSEHeartbeatInterval: cfg.SSEHeartbeatInterval,
+		MaxUploadBytes:       cfg.StorageMaxUploadBytes,
+		UploadHandler:        uploadHandler,
 	})
 
 	srv := &http.Server{
@@ -138,6 +182,13 @@ func run() error {
 		return serveErr
 	case <-ctx.Done():
 		log.Info("shutdown signal received, draining connections...")
+	}
+
+	// Encerra worker e fecha canais SSE antes de srv.Shutdown para não aguardar o shutdownTimeout.
+	cancelWorker()
+	<-workerDone
+	if closeErr := broker.Close(); closeErr != nil {
+		log.Warn("failed to close realtime broker", slog.String("error", closeErr.Error()))
 	}
 
 	shutdownTimeout := max(15*time.Second, cfg.WriteTimeout)

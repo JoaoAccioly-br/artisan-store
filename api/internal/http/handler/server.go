@@ -2,14 +2,20 @@ package handler
 
 import (
 	"context"
+	"log/slog"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/joao-accioly/artisan-store/api/internal/domain"
+	"github.com/joao-accioly/artisan-store/api/internal/realtime"
 	"github.com/joao-accioly/artisan-store/api/internal/service"
 )
 
-const defaultMaxUploadBytes int64 = 5 * 1024 * 1024
+const (
+	defaultMaxUploadBytes       int64 = 5 * 1024 * 1024
+	defaultSSEHeartbeatInterval       = 15 * time.Second
+)
 
 // DBPinger abstrai a verificação de conectividade com o banco de dados.
 type DBPinger interface {
@@ -79,24 +85,43 @@ type InventoryUseCase interface {
 	ListStockAlerts(ctx context.Context) (materials []domain.StockAlert, variants []domain.StockAlert, err error)
 }
 
+// OrderUseCase define as operações públicas e administrativas de pedidos.
+type OrderUseCase interface {
+	CreatePublicOrder(ctx context.Context, idempotencyKey string, input service.CreatePublicOrderInput) (*domain.Order, bool, error)
+	GetPublicOrder(ctx context.Context, orderID uuid.UUID, token string) (*domain.Order, error)
+	ListOrders(ctx context.Context, filter service.OrderListFilter, page, pageSize int) ([]domain.Order, domain.PaginationMeta, error)
+	CreateAdminOrder(ctx context.Context, actorID uuid.UUID, input service.CreateAdminOrderInput) (*domain.Order, error)
+	GetOrder(ctx context.Context, orderID uuid.UUID) (*domain.Order, error)
+	UpdateOrderStatus(ctx context.Context, actorID uuid.UUID, orderID uuid.UUID, input service.UpdateOrderStatusInput) (*domain.Order, error)
+	CancelOrder(ctx context.Context, actorID uuid.UUID, orderID uuid.UUID, input service.CancelOrderInput) (*domain.Order, error)
+}
+
 // ServerDeps agrupa as dependências dos handlers da API.
 type ServerDeps struct {
-	DB             DBPinger
-	Auth           AuthUseCase
-	Users          UserUseCase
-	Catalog        CatalogUseCase
-	Inventory      InventoryUseCase
-	MaxUploadBytes int64
+	DB                   DBPinger
+	Auth                 AuthUseCase
+	Users                UserUseCase
+	Catalog              CatalogUseCase
+	Inventory            InventoryUseCase
+	Orders               OrderUseCase
+	Realtime             realtime.Subscriber
+	SSEHeartbeatInterval time.Duration
+	MaxUploadBytes       int64
+	Log                  *slog.Logger
 }
 
 // Server implementa o contrato oapi.StrictServerInterface da API.
 type Server struct {
-	db             DBPinger
-	auth           AuthUseCase
-	users          UserUseCase
-	catalog        CatalogUseCase
-	inventory      InventoryUseCase
-	maxUploadBytes int64
+	db                   DBPinger
+	auth                 AuthUseCase
+	users                UserUseCase
+	catalog              CatalogUseCase
+	inventory            InventoryUseCase
+	orders               OrderUseCase
+	realtime             realtime.Subscriber
+	sseHeartbeatInterval time.Duration
+	maxUploadBytes       int64
+	log                  *slog.Logger
 }
 
 // NewServer constrói o servidor HTTP com as dependências necessárias.
@@ -105,13 +130,21 @@ func NewServer(deps ServerDeps) *Server {
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxUploadBytes
 	}
+	heartbeatInterval := deps.SSEHeartbeatInterval
+	if heartbeatInterval <= 0 {
+		heartbeatInterval = defaultSSEHeartbeatInterval
+	}
 
 	return &Server{
-		db:             deps.DB,
-		auth:           deps.Auth,
-		users:          deps.Users,
-		catalog:        deps.Catalog,
-		inventory:      deps.Inventory,
-		maxUploadBytes: maxBytes,
+		db:                   deps.DB,
+		auth:                 deps.Auth,
+		users:                deps.Users,
+		catalog:              deps.Catalog,
+		inventory:            deps.Inventory,
+		orders:               deps.Orders,
+		realtime:             deps.Realtime,
+		sseHeartbeatInterval: heartbeatInterval,
+		maxUploadBytes:       maxBytes,
+		log:                  deps.Log,
 	}
 }

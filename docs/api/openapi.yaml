@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Artisan Store API
-  version: 0.4.0
+  version: 0.5.0
   description: >
     API central do sistema de gestão e vendas (atende o app desktop Wails e a loja online Nuxt).
     Contrato mantido em abordagem Spec-First desde a Fase 0.
@@ -20,6 +20,8 @@ tags:
     description: Healthcheck e status da aplicação
   - name: Public Store & Catalog
     description: Consulta pública de dados da loja, cardápio e produtos para a loja online
+  - name: Public Orders
+    description: Criação idempotente e acompanhamento público de pedidos
   - name: Admin Auth
     description: Autenticação de funcionários (JWT access + refresh rotativo)
   - name: Admin Users
@@ -36,6 +38,8 @@ tags:
     description: Fichas técnicas por variante com cálculo de custo unitário e margem
   - name: Admin Production & Stock
     description: Lotes de produção, movimentações de estoque e alertas de reposição
+  - name: Admin Orders
+    description: Gestão administrativa de pedidos, máquina de estados, cancelamentos e stream SSE em tempo real
 
 paths:
   /healthz:
@@ -2307,6 +2311,440 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/public/orders:
+    post:
+      tags:
+        - Public Orders
+      summary: Cria um novo pedido público com reserva de estoque e idempotência
+      operationId: publicCreateOrder
+      security: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: Chave única de idempotência fornecida pelo cliente para evitar pedidos duplicados
+          schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            example: "0193309a-9e84-7654-8fe4-99dc0f612345"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePublicOrderRequest"
+      responses:
+        "200":
+          description: Pedido já existente retornado por replay idempotente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicOrderResponse"
+        "201":
+          description: Pedido criado com reserva de estoque (e TTL se pix_online)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicOrderResponse"
+        "400":
+          description: Dados inválidos ou Idempotency-Key ausente/inválida
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Produto ou variante não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Loja fechada, estoque insuficiente, variante sem ficha técnica ou conflito de Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Limite de requisições excedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/public/orders/{id}:
+    get:
+      tags:
+        - Public Orders
+      summary: Consulta o acompanhamento público de um pedido via public_token
+      operationId: publicGetOrder
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+        - name: token
+          in: query
+          required: true
+          description: Token secreto público de acompanhamento (public_token)
+          schema:
+            type: string
+            minLength: 16
+      responses:
+        "200":
+          description: Dados públicos do pedido (sem custos internos)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicOrderResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Token de acompanhamento inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pedido não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/orders:
+    get:
+      tags:
+        - Admin Orders
+      summary: Lista pedidos administrativos com paginação e filtros
+      operationId: adminListOrders
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OrderStatus"
+        - name: origin
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/OrderOrigin"
+        - name: payment_method
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/PaymentMethod"
+        - name: payment_status
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/PaymentStatus"
+        - name: from
+          in: query
+          required: false
+          description: Data/hora inicial (RFC3339) para filtro por created_at >= from
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          description: Data/hora final (RFC3339) para filtro por created_at <= to
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: Lista paginada de pedidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedOrdersResponse"
+        "400":
+          description: Parâmetros de filtro inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Orders
+      summary: Cria um novo pedido interno via balcão, telefone ou WhatsApp
+      operationId: adminCreateOrder
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAdminOrderRequest"
+      responses:
+        "201":
+          description: Pedido criado com reserva de estoque
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Produto ou variante não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Estoque insuficiente ou variante indisponível
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/orders/stream:
+    get:
+      tags:
+        - Admin Orders
+      summary: Stream Server-Sent Events (SSE) de eventos de pedidos e alertas de estoque em tempo real
+      operationId: adminStreamOrders
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Stream contínuo text/event-stream com eventos order.created, order.updated, order.expired e stock.low
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/orders/{id}:
+    get:
+      tags:
+        - Admin Orders
+      summary: Retorna detalhes administrativos completos de um pedido
+      operationId: adminGetOrder
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Detalhes completos do pedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pedido não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/orders/{id}/status:
+    patch:
+      tags:
+        - Admin Orders
+      summary: Avança o status do pedido conforme a máquina de estados
+      operationId: adminUpdateOrderStatus
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrderStatusRequest"
+      responses:
+        "200":
+          description: Status atualizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pedido não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Transição de status inválida ou saldo insuficiente na confirmação
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/orders/{id}/cancel:
+    post:
+      tags:
+        - Admin Orders
+      summary: Cancela um pedido não terminal liberando reserva ou estornando/descartando estoque
+      operationId: adminCancelOrder
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelOrderRequest"
+      responses:
+        "200":
+          description: Pedido cancelado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderResponse"
+        "400":
+          description: Dados ou ação de estoque inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pedido não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Pedido já está em estado terminal e não pode ser cancelado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3900,5 +4338,553 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/StockMovementResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    OrderOrigin:
+      type: string
+      enum: [web, balcao, telefone, whatsapp]
+      example: web
+
+    AdminOrderOrigin:
+      type: string
+      enum: [balcao, telefone, whatsapp]
+      example: balcao
+
+    OrderType:
+      type: string
+      enum: [entrega, retirada]
+      example: entrega
+
+    OrderStatus:
+      type: string
+      enum:
+        - novo
+        - confirmado
+        - em_preparo
+        - pronto
+        - saiu_para_entrega
+        - entregue
+        - retirado
+        - cancelado
+      example: novo
+
+    OrderTransitionTargetStatus:
+      type: string
+      enum:
+        - confirmado
+        - em_preparo
+        - pronto
+        - saiu_para_entrega
+        - entregue
+        - retirado
+      example: confirmado
+
+    PaymentStatus:
+      type: string
+      enum: [pendente, pago, reembolsado, expirado]
+      example: pendente
+
+    CancelStockAction:
+      type: string
+      enum: [restock, loss]
+      example: restock
+
+    OrderDeliveryAddress:
+      type: object
+      required:
+        - street
+        - number
+        - neighborhood
+        - city
+        - state
+        - zip_code
+      properties:
+        street:
+          type: string
+          minLength: 2
+          example: "Rua das Flores"
+        number:
+          type: string
+          minLength: 1
+          example: "123"
+        complement:
+          type: string
+          example: "Apto 42"
+        neighborhood:
+          type: string
+          minLength: 2
+          example: "Centro"
+        city:
+          type: string
+          minLength: 2
+          example: "São Paulo"
+        state:
+          type: string
+          minLength: 2
+          maxLength: 2
+          example: "SP"
+        zip_code:
+          type: string
+          minLength: 8
+          maxLength: 9
+          example: "01001-000"
+        reference:
+          type: string
+          example: "Próximo à praça"
+
+    CreateOrderItemRequest:
+      type: object
+      required:
+        - product_variant_id
+        - quantity
+      properties:
+        product_variant_id:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+        notes:
+          type: string
+          example: "Sem granulado extra"
+
+    CreatePublicOrderRequest:
+      type: object
+      required:
+        - type
+        - customer_name
+        - customer_phone
+        - payment_method
+        - items
+      properties:
+        type:
+          $ref: "#/components/schemas/OrderType"
+        customer_name:
+          type: string
+          minLength: 2
+          example: "Ana Souza"
+        customer_phone:
+          type: string
+          minLength: 8
+          example: "11999998888"
+        customer_email:
+          type: string
+          example: "ana@exemplo.com"
+        delivery_address:
+          $ref: "#/components/schemas/OrderDeliveryAddress"
+        payment_method:
+          $ref: "#/components/schemas/PaymentMethod"
+        change_for_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+          description: Valor em centavos para cálculo de troco (permitido apenas quando payment_method = dinheiro_entrega)
+          example: 10000
+        notes:
+          type: string
+          example: "Entregar na portaria"
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+          description: Data/hora desejada para agendamento (exige allow_scheduling=true quando loja fechada)
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateOrderItemRequest"
+
+    CreateAdminOrderRequest:
+      type: object
+      required:
+        - origin
+        - type
+        - customer_name
+        - payment_method
+        - items
+      properties:
+        origin:
+          $ref: "#/components/schemas/AdminOrderOrigin"
+        type:
+          $ref: "#/components/schemas/OrderType"
+        customer_id:
+          type: string
+          format: uuid
+          nullable: true
+        customer_name:
+          type: string
+          minLength: 2
+          example: "Cliente Balcão"
+        customer_phone:
+          type: string
+          example: "11999998888"
+        customer_email:
+          type: string
+        delivery_address:
+          $ref: "#/components/schemas/OrderDeliveryAddress"
+        payment_method:
+          $ref: "#/components/schemas/PaymentMethod"
+        change_for_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          nullable: true
+        delivery_fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+        discount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+        notes:
+          type: string
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/CreateOrderItemRequest"
+
+    UpdateOrderStatusRequest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          $ref: "#/components/schemas/OrderTransitionTargetStatus"
+        mark_paid:
+          type: boolean
+          description: Opcional; quando true marca payment_status = pago na transição (ex. pagamento recebido no balcão)
+
+    CancelOrderRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          example: "Solicitado pelo cliente"
+        stock_action:
+          $ref: "#/components/schemas/CancelStockAction"
+          description: Ação de estoque para pedidos já confirmados (restock devolve ao estoque; loss registra descarte/perda quando em preparo/pronto)
+
+    PublicOrderItemResponse:
+      type: object
+      required:
+        - id
+        - product_id
+        - product_variant_id
+        - product_name
+        - variant_name
+        - service_type
+        - price_cents
+        - quantity
+        - line_total_cents
+        - notes
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_variant_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        service_type:
+          $ref: "#/components/schemas/ServiceType"
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        quantity:
+          type: integer
+          minimum: 1
+        line_total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        notes:
+          type: string
+
+    OrderItemResponse:
+      type: object
+      required:
+        - id
+        - product_id
+        - product_variant_id
+        - product_name
+        - variant_name
+        - service_type
+        - price_cents
+        - unit_cost_snapshot_cents
+        - quantity
+        - line_total_cents
+        - notes
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_variant_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        variant_name:
+          type: string
+        service_type:
+          $ref: "#/components/schemas/ServiceType"
+        price_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        unit_cost_snapshot_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        quantity:
+          type: integer
+          minimum: 1
+        line_total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        notes:
+          type: string
+
+    PublicOrderResponse:
+      type: object
+      required:
+        - id
+        - order_number
+        - public_token
+        - origin
+        - type
+        - status
+        - payment_method
+        - payment_status
+        - subtotal_cents
+        - delivery_fee_cents
+        - discount_cents
+        - total_cents
+        - customer_name
+        - notes
+        - cancellation_reason
+        - items
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_number:
+          type: integer
+          format: int64
+          example: 1001
+        public_token:
+          type: string
+        origin:
+          $ref: "#/components/schemas/OrderOrigin"
+        type:
+          $ref: "#/components/schemas/OrderType"
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        payment_method:
+          $ref: "#/components/schemas/PaymentMethod"
+        payment_status:
+          $ref: "#/components/schemas/PaymentStatus"
+        subtotal_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        delivery_fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        discount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        change_for_cents:
+          type: integer
+          format: int64
+          nullable: true
+        customer_name:
+          type: string
+        delivery_address:
+          $ref: "#/components/schemas/OrderDeliveryAddress"
+        notes:
+          type: string
+        cancellation_reason:
+          type: string
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+        reservation_expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicOrderItemResponse"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    OrderResponse:
+      type: object
+      required:
+        - id
+        - order_number
+        - public_token
+        - origin
+        - type
+        - status
+        - payment_method
+        - payment_status
+        - subtotal_cents
+        - delivery_fee_cents
+        - discount_cents
+        - total_cents
+        - customer_name
+        - customer_phone
+        - customer_email
+        - notes
+        - cancellation_reason
+        - items
+        - low_stock_alerts
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_number:
+          type: integer
+          format: int64
+        public_token:
+          type: string
+        customer_id:
+          type: string
+          format: uuid
+          nullable: true
+        origin:
+          $ref: "#/components/schemas/OrderOrigin"
+        type:
+          $ref: "#/components/schemas/OrderType"
+        status:
+          $ref: "#/components/schemas/OrderStatus"
+        payment_method:
+          $ref: "#/components/schemas/PaymentMethod"
+        payment_status:
+          $ref: "#/components/schemas/PaymentStatus"
+        subtotal_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        delivery_fee_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        discount_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        total_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        change_for_cents:
+          type: integer
+          format: int64
+          nullable: true
+        customer_name:
+          type: string
+        customer_phone:
+          type: string
+        customer_email:
+          type: string
+        delivery_address:
+          $ref: "#/components/schemas/OrderDeliveryAddress"
+        notes:
+          type: string
+        cancellation_reason:
+          type: string
+        scheduled_for:
+          type: string
+          format: date-time
+          nullable: true
+        reservation_expires_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+          nullable: true
+        confirmed_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItemResponse"
+        low_stock_alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockAlertItem"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PaginatedOrdersResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderResponse"
         meta:
           $ref: "#/components/schemas/PaginationMeta"

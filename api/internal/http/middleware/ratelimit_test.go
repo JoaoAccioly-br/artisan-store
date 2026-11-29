@@ -163,3 +163,46 @@ func TestRateLimit_ConcurrentRequests(t *testing.T) {
 	assert.Equal(t, int32(limit), okCount.Load())
 	assert.Equal(t, int32(total-limit), limitedCount.Load())
 }
+
+func TestRateLimitForPaths_PublicOrdersStrictLimit(t *testing.T) {
+	var logBuf bytes.Buffer
+	log := logger.NewWithWriter(&logBuf, "production", "warn")
+
+	h := middleware.RequestID(
+		middleware.RateLimitForPaths(2, log, middleware.IsPublicOrderRateLimitedRoute)(
+			http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.WriteHeader(http.StatusCreated)
+			}),
+		),
+	)
+
+	// GET em /api/v1/public/orders/{id} e /api/v1/public/menu não consomem a cota de criação de pedidos.
+	for _, target := range []string{"/api/v1/public/orders/123", "/api/v1/public/menu"} {
+		for i := 0; i < 5; i++ {
+			req := httptest.NewRequest(http.MethodGet, target, nil)
+			req.RemoteAddr = "198.51.100.77:1000"
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusCreated, rec.Code)
+		}
+	}
+
+	// POST /api/v1/public/orders respeita o limite estrito de 2 req/min por IP.
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/public/orders", nil)
+		req.RemoteAddr = "198.51.100.77:2000"
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusCreated, rec.Code)
+	}
+
+	reqLimited := httptest.NewRequest(http.MethodPost, "/api/v1/public/orders", nil)
+	reqLimited.RemoteAddr = "198.51.100.77:2001"
+	recLimited := httptest.NewRecorder()
+	h.ServeHTTP(recLimited, reqLimited)
+
+	assert.Equal(t, http.StatusTooManyRequests, recLimited.Code)
+	var body oapi.ErrorResponse
+	require.NoError(t, json.Unmarshal(recLimited.Body.Bytes(), &body))
+	assert.Equal(t, string(domain.CodeRateLimited), body.Error.Code)
+}

@@ -86,6 +86,67 @@ func NewConflictError(message string) *Error {
 	}
 }
 
+// NewConflictWithDetailsError cria um erro de conflito com metadados estruturados.
+func NewConflictWithDetailsError(message string, details map[string]any) *Error {
+	return &Error{
+		Code:    CodeConflict,
+		Message: message,
+		Details: details,
+	}
+}
+
+// NewOrderInvalidTransitionError cria um erro tipado para transição inválida na máquina de estados de pedido.
+func NewOrderInvalidTransitionError(from, to OrderStatus, orderType OrderType) *Error {
+	return &Error{
+		Code:    CodeConflict,
+		Message: fmt.Sprintf("Transição de status inválida de %q para %q (tipo %q)", from, to, orderType),
+		Details: map[string]any{
+			"reason":      "ORDER_INVALID_TRANSITION",
+			"from_status": string(from),
+			"to_status":   string(to),
+			"order_type":  string(orderType),
+		},
+	}
+}
+
+// NewStoreClosedError cria um erro tipado indicando que a loja está fechada para pedidos imediatos.
+func NewStoreClosedError(message string, allowScheduling bool) *Error {
+	return &Error{
+		Code:    CodeConflict,
+		Message: message,
+		Details: map[string]any{
+			"reason":           "STORE_CLOSED",
+			"allow_scheduling": allowScheduling,
+		},
+	}
+}
+
+// NewInsufficientStockError cria um erro tipado detalhando faltas de estoque de variações ou materiais.
+func NewInsufficientStockError(message string, shortages []map[string]any) *Error {
+	details := map[string]any{
+		"reason": "INSUFFICIENT_STOCK",
+	}
+	if len(shortages) > 0 {
+		details["shortages"] = shortages
+	}
+	return &Error{
+		Code:    CodeConflict,
+		Message: message,
+		Details: details,
+	}
+}
+
+// NewIdempotencyConflictError cria um erro tipado para reutilização de Idempotency-Key com payload divergente.
+func NewIdempotencyConflictError(message string) *Error {
+	return &Error{
+		Code:    CodeConflict,
+		Message: message,
+		Details: map[string]any{
+			"reason": "IDEMPOTENCY_KEY_CONFLICT",
+		},
+	}
+}
+
 // NewUnauthorizedError cria um erro de autenticação ausente ou inválida.
 func NewUnauthorizedError(message string) *Error {
 	return &Error{
