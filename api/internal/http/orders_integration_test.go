@@ -310,10 +310,10 @@ func TestOrdersEndToEnd_Integration(t *testing.T) {
 	})
 	require.Equal(t, http.StatusOK, rec.Code)
 
-	// Produz 4 unidades de pronta_entrega (consome 400g -> restam 1600g).
+	// Produz 5 unidades de pronta_entrega (consome 500g -> restam 1500g).
 	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/production/batches", env.cozinhaToken, map[string]any{
 		"product_variant_id": readyVarID.String(),
-		"quantity_produced":  4,
+		"quantity_produced":  5,
 	})
 	require.Equal(t, http.StatusCreated, rec.Code)
 
