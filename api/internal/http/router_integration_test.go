@@ -84,7 +84,7 @@ func TestRouterAndDatabaseIntegration(t *testing.T) {
 
 	router := apphttp.NewRouter(cfg, log, apphttp.RouterDeps{DB: pool})
 
-	t.Run("GET /healthz retorna 200 com X-Request-Id e CORS", func(t *testing.T) {
+	t.Run("GET /healthz retorna 200 com X-Request-Id, headers de segurança e CORS", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 		req.Header.Set("Origin", "http://localhost:3000")
 		rec := httptest.NewRecorder()
@@ -94,6 +94,8 @@ func TestRouterAndDatabaseIntegration(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.NotEmpty(t, rec.Header().Get(middleware.RequestIDHeader))
 		assert.Equal(t, "http://localhost:3000", rec.Header().Get("Access-Control-Allow-Origin"))
+		assert.Equal(t, "nosniff", rec.Header().Get("X-Content-Type-Options"))
+		assert.Equal(t, "DENY", rec.Header().Get("X-Frame-Options"))
 
 		var body oapi.HealthResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
@@ -129,7 +131,7 @@ func TestRouterAndDatabaseIntegration(t *testing.T) {
 		assert.Equal(t, "Método HTTP não permitido para esta rota", body.Error.Message)
 	})
 
-	t.Run("rate limit retorna 429 no padrão ErrorResponse", func(t *testing.T) {
+	t.Run("rate limit retorna 429 em rotas da API enquanto /healthz permanece isento", func(t *testing.T) {
 		cfgStrict := &config.Config{
 			AppEnv:         "development",
 			AllowedOrigins: []string{"http://localhost:3000"},
@@ -137,7 +139,8 @@ func TestRouterAndDatabaseIntegration(t *testing.T) {
 		}
 		limitedRouter := apphttp.NewRouter(cfgStrict, log, apphttp.RouterDeps{DB: pool})
 
-		for i := 0; i < 2; i++ {
+		// /healthz não sofre rate limit (probes de infraestrutura nunca recebem 429).
+		for i := 0; i < 4; i++ {
 			req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 			req.RemoteAddr = "192.0.2.10:12345"
 			rec := httptest.NewRecorder()
@@ -145,7 +148,16 @@ func TestRouterAndDatabaseIntegration(t *testing.T) {
 			assert.Equal(t, http.StatusOK, rec.Code)
 		}
 
-		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		// Rotas da API sofrem rate limit normalmente.
+		for i := 0; i < 2; i++ {
+			req := httptest.NewRequest(http.MethodGet, "/api/v1/nao-existe", nil)
+			req.RemoteAddr = "192.0.2.10:12345"
+			rec := httptest.NewRecorder()
+			limitedRouter.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusNotFound, rec.Code)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/nao-existe", nil)
 		req.RemoteAddr = "192.0.2.10:12345"
 		rec := httptest.NewRecorder()
 		limitedRouter.ServeHTTP(rec, req)

@@ -55,12 +55,37 @@ type CatalogUseCase interface {
 	GetPublicProduct(ctx context.Context, slugOrID string) (*domain.PublicProduct, error)
 }
 
+// InventoryUseCase define as operações de fornecedores, materiais, receitas, produção e estoque.
+type InventoryUseCase interface {
+	ListSuppliers(ctx context.Context, active *bool, search *string, page, pageSize int) ([]domain.Supplier, domain.PaginationMeta, error)
+	CreateSupplier(ctx context.Context, input service.CreateSupplierInput) (*domain.Supplier, error)
+	GetSupplier(ctx context.Context, id uuid.UUID) (*domain.Supplier, error)
+	UpdateSupplier(ctx context.Context, id uuid.UUID, input service.UpdateSupplierInput) (*domain.Supplier, error)
+	DeleteSupplier(ctx context.Context, id uuid.UUID) error
+	ListMaterials(ctx context.Context, filter service.MaterialListFilter, page, pageSize int) ([]domain.Material, domain.PaginationMeta, error)
+	CreateMaterial(ctx context.Context, actorID uuid.UUID, input service.CreateMaterialInput) (*domain.Material, error)
+	GetMaterial(ctx context.Context, id uuid.UUID) (*domain.Material, error)
+	UpdateMaterial(ctx context.Context, id uuid.UUID, input service.UpdateMaterialInput) (*domain.Material, error)
+	DeleteMaterial(ctx context.Context, id uuid.UUID) error
+	ListRecipes(ctx context.Context, targetMarginBps *int64, page, pageSize int) ([]domain.Recipe, domain.PaginationMeta, error)
+	GetRecipe(ctx context.Context, variantID uuid.UUID, targetMarginBps *int64) (*domain.Recipe, error)
+	UpsertRecipe(ctx context.Context, variantID uuid.UUID, input service.UpsertRecipeInput) (*domain.Recipe, error)
+	DeleteRecipe(ctx context.Context, variantID uuid.UUID) error
+	ListProductionBatches(ctx context.Context, variantID *uuid.UUID, page, pageSize int) ([]domain.ProductionBatch, domain.PaginationMeta, error)
+	GetProductionBatch(ctx context.Context, id uuid.UUID) (*domain.ProductionBatch, error)
+	CreateProductionBatch(ctx context.Context, actorID uuid.UUID, input service.CreateProductionBatchInput) (*domain.ProductionBatch, error)
+	ListStockMovements(ctx context.Context, filter service.StockMovementFilter, page, pageSize int) ([]domain.StockMovement, domain.PaginationMeta, error)
+	CreateStockMovement(ctx context.Context, actorID uuid.UUID, actorRole domain.Role, input service.CreateStockMovementInput) (*domain.StockMovement, []domain.StockAlert, error)
+	ListStockAlerts(ctx context.Context) (materials []domain.StockAlert, variants []domain.StockAlert, err error)
+}
+
 // ServerDeps agrupa as dependências dos handlers da API.
 type ServerDeps struct {
 	DB             DBPinger
 	Auth           AuthUseCase
 	Users          UserUseCase
 	Catalog        CatalogUseCase
+	Inventory      InventoryUseCase
 	MaxUploadBytes int64
 }
 
@@ -70,6 +95,7 @@ type Server struct {
 	auth           AuthUseCase
 	users          UserUseCase
 	catalog        CatalogUseCase
+	inventory      InventoryUseCase
 	maxUploadBytes int64
 }
 
@@ -85,6 +111,7 @@ func NewServer(deps ServerDeps) *Server {
 		auth:           deps.Auth,
 		users:          deps.Users,
 		catalog:        deps.Catalog,
+		inventory:      deps.Inventory,
 		maxUploadBytes: maxBytes,
 	}
 }

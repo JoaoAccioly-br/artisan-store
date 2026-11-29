@@ -72,6 +72,20 @@ func TestArgon2idHasher_Hash(t *testing.T) {
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "password cannot be empty")
 	})
+
+	t.Run("rejects password exceeding MaxPasswordBytes", func(t *testing.T) {
+		tooLong := strings.Repeat("a", security.MaxPasswordBytes+1)
+		encoded, err := hasher.Hash(tooLong)
+		assert.Empty(t, encoded)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "maximum length")
+
+		validHash, hErr := hasher.Hash("Correta#2026")
+		require.NoError(t, hErr)
+		ok, vErr := hasher.Verify(tooLong, validHash)
+		require.NoError(t, vErr)
+		assert.False(t, ok)
+	})
 }
 
 func TestArgon2idHasher_Verify(t *testing.T) {

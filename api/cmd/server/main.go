@@ -11,11 +11,16 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
 	"github.com/joao-accioly/artisan-store/api/internal/config"
+	"github.com/joao-accioly/artisan-store/api/internal/domain"
 	apphttp "github.com/joao-accioly/artisan-store/api/internal/http"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/db"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/logger"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/storage"
+	"github.com/joao-accioly/artisan-store/api/internal/repository/sqlc"
 	"github.com/joao-accioly/artisan-store/api/internal/security"
 	"github.com/joao-accioly/artisan-store/api/internal/service"
 )
@@ -77,15 +82,33 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	inventoryService, err := service.NewInventoryService(pool, log)
+	if err != nil {
+		return err
+	}
+
+	queries := sqlc.New(pool)
+	userStatusChecker := func(ctx context.Context, userID uuid.UUID) (domain.Role, bool, error) {
+		u, err := queries.GetUserByID(ctx, userID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return "", false, domain.NewUnauthorizedError("Usuário não encontrado")
+			}
+			return "", false, domain.NewInternalError("Erro ao verificar status do usuário", err)
+		}
+		return domain.Role(u.Role), u.Active, nil
+	}
 
 	router := apphttp.NewRouter(cfg, log, apphttp.RouterDeps{
-		DB:             pool,
-		JWTManager:     jwtManager,
-		Auth:           authService,
-		Users:          userService,
-		Catalog:        catalogService,
-		MaxUploadBytes: cfg.StorageMaxUploadBytes,
-		UploadHandler:  uploadHandler,
+		DB:                pool,
+		JWTManager:        jwtManager,
+		UserStatusChecker: userStatusChecker,
+		Auth:              authService,
+		Users:             userService,
+		Catalog:           catalogService,
+		Inventory:         inventoryService,
+		MaxUploadBytes:    cfg.StorageMaxUploadBytes,
+		UploadHandler:     uploadHandler,
 	})
 
 	srv := &http.Server{
@@ -117,7 +140,8 @@ func run() error {
 		log.Info("shutdown signal received, draining connections...")
 	}
 
-	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	shutdownTimeout := max(15*time.Second, cfg.WriteTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
 	defer cancel()
 
 	if err := srv.Shutdown(shutdownCtx); err != nil {

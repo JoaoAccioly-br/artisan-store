@@ -5,14 +5,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 )
+
+const defaultS3HTTPTimeout = 30 * time.Second
 
 type s3ObjectAPI interface {
 	PutObject(ctx context.Context, params *s3.PutObjectInput, optFns ...func(*s3.Options)) (*s3.PutObjectOutput, error)
@@ -41,6 +45,7 @@ type S3Storage struct {
 }
 
 // NewS3Storage cria um cliente S3Storage configurado via SDK v2 da AWS.
+// Quando AccessKey e SecretKey são omitidos simultaneamente, utiliza a cadeia padrão de credenciais (IAM Role/IRSA).
 func NewS3Storage(ctx context.Context, cfg S3Config) (*S3Storage, error) {
 	bucket := strings.TrimSpace(cfg.Bucket)
 	region := strings.TrimSpace(cfg.Region)
@@ -50,8 +55,11 @@ func NewS3Storage(ctx context.Context, cfg S3Config) (*S3Storage, error) {
 	if region == "" {
 		return nil, errors.New("s3 region is required")
 	}
-	if strings.TrimSpace(cfg.AccessKey) == "" || strings.TrimSpace(cfg.SecretKey) == "" {
-		return nil, errors.New("s3 credentials are required")
+
+	accessKey := strings.TrimSpace(cfg.AccessKey)
+	secretKey := strings.TrimSpace(cfg.SecretKey)
+	if (accessKey == "") != (secretKey == "") {
+		return nil, errors.New("s3 credentials must provide both access key and secret key, or omit both for IAM role auth")
 	}
 
 	endpoint := strings.TrimRight(strings.TrimSpace(cfg.Endpoint), "/")
@@ -62,13 +70,17 @@ func NewS3Storage(ctx context.Context, cfg S3Config) (*S3Storage, error) {
 		}
 	}
 
-	awsCfg, err := awsconfig.LoadDefaultConfig(
-		ctx,
+	loadOpts := []func(*awsconfig.LoadOptions) error{
 		awsconfig.WithRegion(region),
-		awsconfig.WithCredentialsProvider(
-			credentials.NewStaticCredentialsProvider(cfg.AccessKey, cfg.SecretKey, ""),
-		),
-	)
+		awsconfig.WithHTTPClient(&http.Client{Timeout: defaultS3HTTPTimeout}),
+	}
+	if accessKey != "" && secretKey != "" {
+		loadOpts = append(loadOpts, awsconfig.WithCredentialsProvider(
+			credentials.NewStaticCredentialsProvider(accessKey, secretKey, ""),
+		))
+	}
+
+	awsCfg, err := awsconfig.LoadDefaultConfig(ctx, loadOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("load aws s3 config: %w", err)
 	}

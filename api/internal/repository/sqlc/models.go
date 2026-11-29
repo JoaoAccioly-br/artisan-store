@@ -21,6 +21,20 @@ type Category struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type Material struct {
+	ID                 uuid.UUID   `json:"id"`
+	SupplierID         pgtype.UUID `json:"supplier_id"`
+	Name               string      `json:"name"`
+	BaseUnit           string      `json:"base_unit"`
+	CurrentStockMilli  int64       `json:"current_stock_milli"`
+	ReservedStockMilli int64       `json:"reserved_stock_milli"`
+	MinStockMilli      int64       `json:"min_stock_milli"`
+	AvgCostMicroCents  int64       `json:"avg_cost_micro_cents"`
+	Active             bool        `json:"active"`
+	CreatedAt          time.Time   `json:"created_at"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+}
+
 type Product struct {
 	ID              uuid.UUID   `json:"id"`
 	CategoryID      uuid.UUID   `json:"category_id"`
@@ -54,6 +68,33 @@ type ProductVariant struct {
 	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
+type ProductionBatch struct {
+	ID                     uuid.UUID `json:"id"`
+	ProductVariantID       uuid.UUID `json:"product_variant_id"`
+	QuantityProduced       int32     `json:"quantity_produced"`
+	TotalMaterialCostCents int64     `json:"total_material_cost_cents"`
+	Notes                  string    `json:"notes"`
+	ProducedBy             uuid.UUID `json:"produced_by"`
+	CreatedAt              time.Time `json:"created_at"`
+}
+
+type Recipe struct {
+	ID               uuid.UUID `json:"id"`
+	ProductVariantID uuid.UUID `json:"product_variant_id"`
+	YieldUnits       int32     `json:"yield_units"`
+	Notes            string    `json:"notes"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+type RecipeItem struct {
+	ID            uuid.UUID `json:"id"`
+	RecipeID      uuid.UUID `json:"recipe_id"`
+	MaterialID    uuid.UUID `json:"material_id"`
+	QuantityMilli int64     `json:"quantity_milli"`
+	SortOrder     int32     `json:"sort_order"`
+}
+
 type RefreshToken struct {
 	ID           uuid.UUID          `json:"id"`
 	UserID       uuid.UUID          `json:"user_id"`
@@ -63,6 +104,22 @@ type RefreshToken struct {
 	RevokedAt    pgtype.Timestamptz `json:"revoked_at"`
 	ReplacedByID pgtype.UUID        `json:"replaced_by_id"`
 	CreatedAt    time.Time          `json:"created_at"`
+}
+
+type StockMovement struct {
+	ID                uuid.UUID   `json:"id"`
+	TargetType        string      `json:"target_type"`
+	TargetID          uuid.UUID   `json:"target_id"`
+	MovementType      string      `json:"movement_type"`
+	QuantityDelta     int64       `json:"quantity_delta"`
+	BalanceAfter      int64       `json:"balance_after"`
+	UnitCostCents     pgtype.Int8 `json:"unit_cost_cents"`
+	TotalCostCents    pgtype.Int8 `json:"total_cost_cents"`
+	Reason            string      `json:"reason"`
+	OrderID           pgtype.UUID `json:"order_id"`
+	ProductionBatchID pgtype.UUID `json:"production_batch_id"`
+	CreatedBy         pgtype.UUID `json:"created_by"`
+	CreatedAt         time.Time   `json:"created_at"`
 }
 
 type StoreSetting struct {
@@ -82,6 +139,18 @@ type StoreSetting struct {
 	AutoHideOutOfStock       bool      `json:"auto_hide_out_of_stock"`
 	CreatedAt                time.Time `json:"created_at"`
 	UpdatedAt                time.Time `json:"updated_at"`
+}
+
+type Supplier struct {
+	ID          uuid.UUID `json:"id"`
+	Name        string    `json:"name"`
+	ContactName string    `json:"contact_name"`
+	Phone       string    `json:"phone"`
+	Email       string    `json:"email"`
+	Notes       string    `json:"notes"`
+	Active      bool      `json:"active"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
 
 type SystemMetadatum struct {

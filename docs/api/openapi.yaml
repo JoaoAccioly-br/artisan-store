@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Artisan Store API
-  version: 0.3.0
+  version: 0.4.0
   description: >
     API central do sistema de gestão e vendas (atende o app desktop Wails e a loja online Nuxt).
     Contrato mantido em abordagem Spec-First desde a Fase 0.
@@ -28,6 +28,14 @@ tags:
     description: Configurações gerais e horários de funcionamento da loja
   - name: Admin Catalog
     description: Gestão de categorias, produtos, variantes e imagens
+  - name: Admin Suppliers
+    description: Gestão de fornecedores de insumos
+  - name: Admin Materials
+    description: Gestão de insumos, unidades em milésimos e estoque mínimo
+  - name: Admin Recipes
+    description: Fichas técnicas por variante com cálculo de custo unitário e margem
+  - name: Admin Production & Stock
+    description: Lotes de produção, movimentações de estoque e alertas de reposição
 
 paths:
   /healthz:
@@ -241,6 +249,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Refresh token pertence a outro usuário
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /api/v1/admin/auth/me:
     get:
@@ -303,6 +317,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaginatedUsersResponse"
+        "400":
+          description: Parâmetros de consulta inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Token não fornecido ou inválido
           content:
@@ -456,7 +476,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: Conflito (e-mail já em uso por outro usuário)
+          description: Conflito (não é possível remover o papel ou desativar o último administrador ativo)
           content:
             application/json:
               schema:
@@ -566,6 +586,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PaginatedCategoriesResponse"
+        "400":
+          description: Parâmetros de consulta inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Token não fornecido ou inválido
           content:
@@ -1032,6 +1058,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Produto possui variantes com reserva ativa, lotes de produção ou histórico de movimentações
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /api/v1/admin/products/{id}/image:
     post:
@@ -1266,6 +1298,1010 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: Produto precisa manter ao menos uma variante
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/suppliers:
+    get:
+      tags:
+        - Admin Suppliers
+      summary: Lista fornecedores paginados com filtros opcionais
+      operationId: adminListSuppliers
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lista paginada de fornecedores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedSuppliersResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Suppliers
+      summary: Cadastra um novo fornecedor
+      operationId: adminCreateSupplier
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSupplierRequest"
+      responses:
+        "201":
+          description: Fornecedor criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/suppliers/{id}:
+    get:
+      tags:
+        - Admin Suppliers
+      summary: Busca um fornecedor por ID
+      operationId: adminGetSupplier
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do fornecedor (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Detalhes do fornecedor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Fornecedor não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      tags:
+        - Admin Suppliers
+      summary: Atualiza dados de um fornecedor
+      operationId: adminUpdateSupplier
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do fornecedor (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSupplierRequest"
+      responses:
+        "200":
+          description: Fornecedor atualizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SupplierResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Fornecedor não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags:
+        - Admin Suppliers
+      summary: Remove um fornecedor sem insumos vinculados
+      operationId: adminDeleteSupplier
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do fornecedor (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Fornecedor removido com sucesso
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Fornecedor não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Fornecedor possui insumos vinculados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/materials:
+    get:
+      tags:
+        - Admin Materials
+      summary: Lista materiais (insumos) paginados com filtros e status de estoque
+      operationId: adminListMaterials
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: active
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: supplier_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: low_stock_only
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Lista paginada de insumos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedMaterialsResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Materials
+      summary: Cadastra um novo material (insumo) em unidade base (g, ml ou un)
+      operationId: adminCreateMaterial
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateMaterialRequest"
+      responses:
+        "201":
+          description: Material criado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialResponse"
+        "400":
+          description: Dados ou unidade inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Fornecedor informado não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Material com mesmo nome já cadastrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/materials/{id}:
+    get:
+      tags:
+        - Admin Materials
+      summary: Busca detalhes de um material por ID
+      operationId: adminGetMaterial
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do material (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Detalhes do material
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Material não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      tags:
+        - Admin Materials
+      summary: Atualiza dados cadastrais e estoque mínimo de um material
+      operationId: adminUpdateMaterial
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do material (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMaterialRequest"
+      responses:
+        "200":
+          description: Material atualizado com sucesso
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MaterialResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Material ou fornecedor não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Material com mesmo nome já cadastrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags:
+        - Admin Materials
+      summary: Remove um material sem receitas ou movimentações vinculadas
+      operationId: adminDeleteMaterial
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do material (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Material removido com sucesso
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Material não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Material possui fichas técnicas ou histórico de estoque
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/recipes:
+    get:
+      tags:
+        - Admin Recipes
+      summary: Lista fichas técnicas cadastradas com cálculo de custo e margem
+      operationId: adminListRecipes
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: target_margin_bps
+          in: query
+          required: false
+          description: Margem bruta alvo em basis points (ex. 5000 = 50%) para simulação de preço sugerido
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 9999
+      responses:
+        "200":
+          description: Lista paginada de fichas técnicas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedRecipesResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/recipes/{variant_id}:
+    get:
+      tags:
+        - Admin Recipes
+      summary: Consulta a ficha técnica de uma variante com custo unitário e simulação de margem
+      operationId: adminGetRecipe
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: variant_id
+          in: path
+          required: true
+          description: ID da variante de produto (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+        - name: target_margin_bps
+          in: query
+          required: false
+          description: Margem bruta alvo em basis points (ex. 5000 = 50%) para simulação de preço sugerido
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 9999
+      responses:
+        "200":
+          description: Ficha técnica da variante
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Variante ou ficha técnica não encontradas
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    put:
+      tags:
+        - Admin Recipes
+      summary: Cria ou substitui completamente a ficha técnica de uma variante
+      operationId: adminUpsertRecipe
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: variant_id
+          in: path
+          required: true
+          description: ID da variante de produto (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpsertRecipeRequest"
+      responses:
+        "200":
+          description: Ficha técnica salva com custos recalculados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecipeResponse"
+        "400":
+          description: Dados, unidade ou lista de ingredientes inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Variante ou material não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      tags:
+        - Admin Recipes
+      summary: Remove a ficha técnica de uma variante
+      operationId: adminDeleteRecipe
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: variant_id
+          in: path
+          required: true
+          description: ID da variante de produto (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Ficha técnica removida com sucesso
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso restrito a administradores
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Ficha técnica não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/production/batches:
+    get:
+      tags:
+        - Admin Production & Stock
+      summary: Lista lotes de produção registrados (mais recentes primeiro)
+      operationId: adminListProductionBatches
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: product_variant_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Lista paginada de lotes de produção
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedProductionBatchesResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Production & Stock
+      summary: Registra um lote de produção (baixa insumos da receita e incrementa estoque da variante pronta-entrega)
+      operationId: adminCreateProductionBatch
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductionBatchRequest"
+      responses:
+        "201":
+          description: Lote registrado com movimentações de estoque e eventuais alertas de estoque mínimo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionBatchResponse"
+        "400":
+          description: Dados inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Acesso permitido apenas para admin e cozinha
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Variante não encontrada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Produto não é pronta-entrega, não possui receita ou saldo de insumos insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/production/batches/{id}:
+    get:
+      tags:
+        - Admin Production & Stock
+      summary: Busca detalhes de um lote de produção por ID
+      operationId: adminGetProductionBatch
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do lote de produção (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Detalhes do lote de produção
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductionBatchResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Lote não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/stock/movements:
+    get:
+      tags:
+        - Admin Production & Stock
+      summary: Lista movimentações de estoque de materiais e variantes
+      operationId: adminListStockMovements
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: target_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/StockTargetType"
+        - name: target_id
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: movement_type
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/StockMovementType"
+      responses:
+        "200":
+          description: Histórico paginado de movimentações
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaginatedStockMovementsResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    post:
+      tags:
+        - Admin Production & Stock
+      summary: Registra movimentação manual de estoque (entrada_compra, ajuste ou perda)
+      description: >
+        Papel cozinha pode registrar apenas movimentações do tipo perda; admin pode registrar entrada_compra, ajuste e perda.
+        Na entrada_compra, recalcula automaticamente o custo médio ponderado do insumo.
+      operationId: adminCreateStockMovement
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStockMovementRequest"
+      responses:
+        "201":
+          description: Movimentação registrada e eventuais alertas de estoque mínimo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateStockMovementResponse"
+        "400":
+          description: Dados, unidade ou tipo de movimentação inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Papel sem permissão para o tipo de movimentação solicitado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Material ou variante não encontrados
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Saldo disponível insuficiente para a saída solicitada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/admin/stock/alerts:
+    get:
+      tags:
+        - Admin Production & Stock
+      summary: Lista insumos e variantes ativas com saldo disponível menor ou igual ao estoque mínimo
+      operationId: adminListStockAlerts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Alertas atuais de reposição de estoque
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StockAlertsResponse"
+        "401":
+          description: Token não fornecido ou inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Permissão insuficiente
           content:
             application/json:
               schema:
@@ -2154,6 +3190,7 @@ components:
           example: 20
         total_items:
           type: integer
+          format: int64
           minimum: 0
           example: 42
         total_pages:
@@ -2187,3 +3224,681 @@ components:
       properties:
         error:
           $ref: "#/components/schemas/ErrorDetail"
+
+    MaterialBaseUnit:
+      type: string
+      enum: [g, ml, un]
+      example: g
+
+    MaterialInputUnit:
+      type: string
+      enum: [g, kg, ml, l, un]
+      example: kg
+
+    StockTargetType:
+      type: string
+      enum: [material, product_variant]
+      example: material
+
+    StockMovementType:
+      type: string
+      enum:
+        - entrada_compra
+        - saida_producao
+        - entrada_producao
+        - saida_pedido
+        - estorno_cancelamento
+        - ajuste
+        - perda
+      example: entrada_compra
+
+    ManualStockMovementType:
+      type: string
+      enum: [entrada_compra, ajuste, perda]
+      example: entrada_compra
+
+    AdjustmentDirection:
+      type: string
+      enum: [in, out]
+      example: in
+
+    SupplierResponse:
+      type: object
+      required:
+        - id
+        - name
+        - contact_name
+        - phone
+        - email
+        - notes
+        - active
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "Distribuidora Cacau Sul"
+        contact_name:
+          type: string
+          example: "Roberto"
+        phone:
+          type: string
+          example: "(11) 99999-0000"
+        email:
+          type: string
+          example: "vendas@cacausul.com.br"
+        notes:
+          type: string
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateSupplierRequest:
+      type: object
+      required:
+        - name
+      properties:
+        name:
+          type: string
+          minLength: 2
+        contact_name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        notes:
+          type: string
+        active:
+          type: boolean
+          default: true
+
+    UpdateSupplierRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+        contact_name:
+          type: string
+        phone:
+          type: string
+        email:
+          type: string
+        notes:
+          type: string
+        active:
+          type: boolean
+
+    PaginatedSuppliersResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/SupplierResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    MaterialResponse:
+      type: object
+      required:
+        - id
+        - name
+        - base_unit
+        - current_stock_milli
+        - reserved_stock_milli
+        - available_stock_milli
+        - min_stock_milli
+        - avg_unit_cost_cents
+        - avg_unit_cost_micro_cents
+        - low_stock
+        - active
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          example: "Chocolate Belga 70%"
+        base_unit:
+          $ref: "#/components/schemas/MaterialBaseUnit"
+        current_stock_milli:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Saldo físico em milésimos da unidade base (1000 = 1g / 1ml / 1un)
+          example: 5000000
+        reserved_stock_milli:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 0
+        available_stock_milli:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 5000000
+        min_stock_milli:
+          type: integer
+          format: int64
+          minimum: 0
+          example: 1000000
+        avg_unit_cost_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Custo médio arredondado em centavos por 1 unidade base
+          example: 9
+        avg_unit_cost_micro_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Custo médio exato em micro-centavos por 1 unidade base (1 centavo = 1.000.000 micro-centavos)
+          example: 9000000
+        low_stock:
+          type: boolean
+          description: Verdadeiro quando available_stock_milli <= min_stock_milli
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    CreateMaterialRequest:
+      type: object
+      required:
+        - name
+        - unit
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+          nullable: true
+        name:
+          type: string
+          minLength: 2
+        unit:
+          $ref: "#/components/schemas/MaterialInputUnit"
+        min_stock_milli:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+          description: Estoque mínimo na escala de milésimos da unidade informada
+        initial_stock_milli:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+          description: Saldo inicial opcional em milésimos da unidade informada (gera movimentação automática)
+        initial_total_cost_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          default: 0
+          description: Custo total em centavos do saldo inicial opcional
+        active:
+          type: boolean
+          default: true
+
+    UpdateMaterialRequest:
+      type: object
+      description: Atualização parcial de insumo. A unidade base (base_unit) é imutável após a criação; supplier_id e clear_supplier são mutuamente exclusivos.
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+          nullable: true
+          description: Novo fornecedor padrão (mutuamente exclusivo com clear_supplier=true)
+        clear_supplier:
+          type: boolean
+          description: Quando true, remove o vínculo com o fornecedor atual (não pode ser enviado junto com supplier_id)
+        name:
+          type: string
+          minLength: 2
+        min_stock_milli:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Novo estoque mínimo na escala de milésimos da unidade informada em unit (ou na base_unit do insumo)
+        unit:
+          $ref: "#/components/schemas/MaterialInputUnit"
+          description: Unidade usada apenas para converter min_stock_milli; deve ser compatível com a base_unit do insumo
+        active:
+          type: boolean
+
+    PaginatedMaterialsResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/MaterialResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    RecipeItemInput:
+      type: object
+      required:
+        - material_id
+        - quantity_milli
+      properties:
+        material_id:
+          type: string
+          format: uuid
+        quantity_milli:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Quantidade necessária para 1 rendimento base, em milésimos da unidade informada (ou unidade base do material)
+        unit:
+          $ref: "#/components/schemas/MaterialInputUnit"
+        sort_order:
+          type: integer
+          default: 0
+
+    UpsertRecipeRequest:
+      type: object
+      required:
+        - yield_units
+        - items
+      properties:
+        yield_units:
+          type: integer
+          minimum: 1
+          description: Quantidade de unidades da variante produzidas por 1 lote completo da receita
+          example: 5
+        notes:
+          type: string
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/RecipeItemInput"
+
+    RecipeItemResponse:
+      type: object
+      required:
+        - id
+        - material_id
+        - material_name
+        - base_unit
+        - quantity_milli
+        - avg_unit_cost_micro_cents
+        - item_cost_cents
+        - sort_order
+      properties:
+        id:
+          type: string
+          format: uuid
+        material_id:
+          type: string
+          format: uuid
+        material_name:
+          type: string
+        base_unit:
+          $ref: "#/components/schemas/MaterialBaseUnit"
+        quantity_milli:
+          type: integer
+          format: int64
+          minimum: 1
+        avg_unit_cost_micro_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        item_cost_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        sort_order:
+          type: integer
+
+    RecipeResponse:
+      type: object
+      required:
+        - id
+        - product_id
+        - product_name
+        - product_variant_id
+        - variant_name
+        - variant_price_cents
+        - yield_units
+        - notes
+        - batch_cost_cents
+        - unit_cost_cents
+        - estimated_margin_cents
+        - estimated_margin_bps
+        - items
+        - created_at
+        - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        product_variant_id:
+          type: string
+          format: uuid
+        variant_name:
+          type: string
+        variant_price_cents:
+          type: integer
+          format: int64
+        yield_units:
+          type: integer
+          minimum: 1
+        notes:
+          type: string
+        batch_cost_cents:
+          type: integer
+          format: int64
+        unit_cost_cents:
+          type: integer
+          format: int64
+        estimated_margin_cents:
+          type: integer
+          format: int64
+        estimated_margin_bps:
+          type: integer
+          format: int64
+          description: Margem bruta estimada em basis points (ex. 4500 = 45.00%)
+        suggested_price_cents:
+          type: integer
+          format: int64
+          nullable: true
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeItemResponse"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    PaginatedRecipesResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/RecipeResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    StockAlertItem:
+      type: object
+      required:
+        - target_type
+        - target_id
+        - name
+        - unit
+        - available
+        - min_stock
+      properties:
+        target_type:
+          $ref: "#/components/schemas/StockTargetType"
+        target_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        unit:
+          type: string
+          description: Unidade base para material (g, ml, un) ou 'un' para variante
+        available:
+          type: integer
+          format: int64
+          description: Saldo disponível (milli para material, inteiro para variante)
+        min_stock:
+          type: integer
+          format: int64
+          description: Estoque mínimo (milli para material, inteiro para variante)
+
+    StockAlertsResponse:
+      type: object
+      required:
+        - materials
+        - variants
+      properties:
+        materials:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockAlertItem"
+        variants:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockAlertItem"
+
+    CreateProductionBatchRequest:
+      type: object
+      required:
+        - product_variant_id
+        - quantity_produced
+      properties:
+        product_variant_id:
+          type: string
+          format: uuid
+        quantity_produced:
+          type: integer
+          minimum: 1
+          example: 10
+        notes:
+          type: string
+
+    ProductionBatchResponse:
+      type: object
+      required:
+        - id
+        - product_id
+        - product_name
+        - product_variant_id
+        - variant_name
+        - quantity_produced
+        - total_material_cost_cents
+        - notes
+        - produced_by
+        - produced_by_name
+        - low_stock_alerts
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_name:
+          type: string
+        product_variant_id:
+          type: string
+          format: uuid
+        variant_name:
+          type: string
+        quantity_produced:
+          type: integer
+          minimum: 1
+        total_material_cost_cents:
+          type: integer
+          format: int64
+          minimum: 0
+        notes:
+          type: string
+        produced_by:
+          type: string
+          format: uuid
+        produced_by_name:
+          type: string
+        low_stock_alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockAlertItem"
+        created_at:
+          type: string
+          format: date-time
+
+    PaginatedProductionBatchesResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductionBatchResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateStockMovementRequest:
+      type: object
+      description: Regras condicionais — entrada_compra aceita apenas target_type=material e exige total_cost_cents; ajuste exige adjustment_direction (in ou out); perda é sempre saída.
+      required:
+        - target_type
+        - target_id
+        - movement_type
+        - quantity
+      properties:
+        target_type:
+          $ref: "#/components/schemas/StockTargetType"
+        target_id:
+          type: string
+          format: uuid
+        movement_type:
+          $ref: "#/components/schemas/ManualStockMovementType"
+        adjustment_direction:
+          $ref: "#/components/schemas/AdjustmentDirection"
+          description: Obrigatório quando movement_type=ajuste (in para entrada, out para saída)
+        quantity:
+          type: integer
+          format: int64
+          minimum: 1
+          description: Para material, valor em milésimos da unidade informada; para product_variant, unidades inteiras
+        unit:
+          $ref: "#/components/schemas/MaterialInputUnit"
+        total_cost_cents:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Custo total da compra em centavos (obrigatório em entrada_compra para recalcular custo médio ponderado)
+        reason:
+          type: string
+
+    StockMovementResponse:
+      type: object
+      required:
+        - id
+        - target_type
+        - target_id
+        - movement_type
+        - quantity_delta
+        - balance_after
+        - reason
+        - created_by
+        - created_by_name
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        target_type:
+          $ref: "#/components/schemas/StockTargetType"
+        target_id:
+          type: string
+          format: uuid
+        movement_type:
+          $ref: "#/components/schemas/StockMovementType"
+        quantity_delta:
+          type: integer
+          format: int64
+        balance_after:
+          type: integer
+          format: int64
+          minimum: 0
+        unit_cost_cents:
+          type: integer
+          format: int64
+          nullable: true
+        total_cost_cents:
+          type: integer
+          format: int64
+          nullable: true
+        reason:
+          type: string
+        order_id:
+          type: string
+          format: uuid
+          nullable: true
+        production_batch_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_by:
+          type: string
+          format: uuid
+          nullable: true
+          description: ID do funcionário autor da movimentação (nulo para movimentações automáticas do sistema/webhook)
+        created_by_name:
+          type: string
+          description: Nome do funcionário autor ou 'Sistema' para movimentações automáticas
+        created_at:
+          type: string
+          format: date-time
+
+    CreateStockMovementResponse:
+      type: object
+      required:
+        - movement
+        - low_stock_alerts
+      properties:
+        movement:
+          $ref: "#/components/schemas/StockMovementResponse"
+        low_stock_alerts:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockAlertItem"
+
+    PaginatedStockMovementsResponse:
+      type: object
+      required:
+        - data
+        - meta
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/StockMovementResponse"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"

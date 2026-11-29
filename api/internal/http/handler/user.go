@@ -48,12 +48,7 @@ func (s *Server) AdminListUsers(ctx context.Context, request oapi.AdminListUsers
 
 	return oapi.AdminListUsers200JSONResponse{
 		Data: items,
-		Meta: oapi.PaginationMeta{
-			Page:       meta.Page,
-			PageSize:   meta.PageSize,
-			TotalItems: int(meta.TotalItems),
-			TotalPages: meta.TotalPages,
-		},
+		Meta: toOAPIPaginationMeta(meta),
 	}, nil
 }
 

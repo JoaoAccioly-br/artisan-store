@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -18,13 +19,15 @@ import (
 
 // RouterDeps agrupa as dependências necessárias para montar o roteador HTTP.
 type RouterDeps struct {
-	DB             handler.DBPinger
-	JWTManager     *security.JWTManager
-	Auth           handler.AuthUseCase
-	Users          handler.UserUseCase
-	Catalog        handler.CatalogUseCase
-	MaxUploadBytes int64
-	UploadHandler  http.Handler
+	DB                handler.DBPinger
+	JWTManager        *security.JWTManager
+	UserStatusChecker middleware.UserStatusChecker
+	Auth              handler.AuthUseCase
+	Users             handler.UserUseCase
+	Catalog           handler.CatalogUseCase
+	Inventory         handler.InventoryUseCase
+	MaxUploadBytes    int64
+	UploadHandler     http.Handler
 }
 
 // NewRouter monta o roteador principal chi com middlewares globais, tratamento de erros
@@ -33,10 +36,15 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 	r := chi.NewRouter()
 
 	r.Use(middleware.RequestID)
-	r.Use(middleware.Recoverer(log))
+	r.Use(middleware.TrustedProxyRealIP(cfg.TrustedProxies))
+	r.Use(middleware.SecurityHeaders(cfg.IsProduction()))
 	r.Use(middleware.Logger(log))
+	r.Use(middleware.Recoverer(log))
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
-	r.Use(middleware.RateLimit(cfg.RateLimitRPM, log))
+	r.Use(middleware.RateLimitForPaths(cfg.RateLimitRPM, log, isRateLimitedAPIRoute))
+	r.Use(middleware.RateLimitForPaths(cfg.AuthRateLimitRPM, log, isAuthRateLimitedRoute))
+	r.Use(middleware.BodyLimit(middleware.DefaultMaxBodyBytes, deps.MaxUploadBytes))
+	r.Use(middleware.AdminAuthPreCheck(deps.JWTManager, log))
 
 	r.NotFound(func(w http.ResponseWriter, _ *http.Request) {
 		response.Error(w, log, domain.NewNotFoundError("Rota não encontrada"))
@@ -58,20 +66,22 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 		Auth:           deps.Auth,
 		Users:          deps.Users,
 		Catalog:        deps.Catalog,
+		Inventory:      deps.Inventory,
 		MaxUploadBytes: deps.MaxUploadBytes,
 	})
 
 	strictMiddlewares := []oapi.StrictMiddlewareFunc{
-		middleware.NewStrictAuthMiddleware(deps.JWTManager, middleware.DefaultOperationPolicies()),
+		middleware.NewStrictAuthMiddleware(
+			deps.JWTManager,
+			middleware.DefaultOperationPolicies(),
+			middleware.WithUserStatusChecker(deps.UserStatusChecker),
+			middleware.WithAuthLogger(log),
+		),
 	}
 
 	strictHandler := oapi.NewStrictHandlerWithOptions(srv, strictMiddlewares, oapi.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
-			if strings.Contains(err.Error(), "decode JSON body") {
-				response.Error(w, log, domain.NewInvalidJSONError(err))
-				return
-			}
-			response.Error(w, log, domain.NewValidationError(err.Error(), nil))
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			handleRequestBindError(w, r, log, err)
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
 			response.Error(w, log, err)
@@ -80,8 +90,49 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 
 	return oapi.HandlerWithOptions(strictHandler, oapi.ChiServerOptions{
 		BaseRouter: r,
-		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
-			response.Error(w, log, domain.NewValidationError(err.Error(), nil))
+		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			handleRequestBindError(w, r, log, err)
 		},
 	})
+}
+
+func isRateLimitedAPIRoute(r *http.Request) bool {
+	if r.URL.Path == "/healthz" {
+		return false
+	}
+	if strings.HasPrefix(r.URL.Path, "/uploads/") {
+		return false
+	}
+	return true
+}
+
+func isAuthRateLimitedRoute(r *http.Request) bool {
+	if r.Method != http.MethodPost {
+		return false
+	}
+	return r.URL.Path == "/api/v1/admin/auth/login" || r.URL.Path == "/api/v1/admin/auth/refresh"
+}
+
+func handleRequestBindError(w http.ResponseWriter, r *http.Request, log *slog.Logger, err error) {
+	var maxBytesErr *http.MaxBytesError
+	if errors.As(err, &maxBytesErr) {
+		response.Error(w, log, domain.NewPayloadTooLargeError("Corpo da requisição excede o limite máximo permitido"))
+		return
+	}
+
+	if log != nil {
+		log.Warn("request binding error",
+			slog.String("request_id", middleware.GetRequestID(r.Context())),
+			slog.String("method", r.Method),
+			slog.String("path", r.URL.Path),
+			slog.String("error", err.Error()),
+		)
+	}
+
+	if strings.Contains(err.Error(), "decode JSON body") {
+		response.Error(w, log, domain.NewInvalidJSONError(err))
+		return
+	}
+
+	response.Error(w, log, domain.NewValidationError("Parâmetros da requisição inválidos", nil))
 }

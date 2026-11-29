@@ -409,8 +409,7 @@ func (s *Server) AdminUploadProductImage(ctx context.Context, request oapi.Admin
 
 		limitedReader := io.LimitReader(part, s.maxUploadBytes+1)
 		data, readErr := io.ReadAll(limitedReader)
-		closeErr := part.Close()
-		if readErr != nil || closeErr != nil {
+		if readErr != nil {
 			return nil, domain.NewValidationError("Falha ao ler arquivo enviado", nil)
 		}
 		if int64(len(data)) > s.maxUploadBytes {
@@ -418,6 +417,9 @@ func (s *Server) AdminUploadProductImage(ctx context.Context, request oapi.Admin
 				fmt.Sprintf("Arquivo excede o limite máximo permitido de %d bytes", s.maxUploadBytes),
 				map[string]any{"file": "tamanho máximo excedido"},
 			)
+		}
+		if closeErr := part.Close(); closeErr != nil {
+			return nil, domain.NewValidationError("Falha ao finalizar leitura do arquivo enviado", nil)
 		}
 
 		fileBytes = data
@@ -635,7 +637,7 @@ func toOAPIPaginationMeta(meta domain.PaginationMeta) oapi.PaginationMeta {
 	return oapi.PaginationMeta{
 		Page:       meta.Page,
 		PageSize:   meta.PageSize,
-		TotalItems: int(meta.TotalItems),
+		TotalItems: meta.TotalItems,
 		TotalPages: meta.TotalPages,
 	}
 }

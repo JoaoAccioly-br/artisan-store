@@ -2,6 +2,7 @@ package middleware
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/joao-accioly/artisan-store/api/internal/domain"
 	"github.com/joao-accioly/artisan-store/api/internal/http/oapi"
+	"github.com/joao-accioly/artisan-store/api/internal/http/response"
 	"github.com/joao-accioly/artisan-store/api/internal/security"
 )
 
@@ -30,10 +32,38 @@ type OperationPolicy struct {
 	AllowedRoles []domain.Role
 }
 
+// UserStatusChecker consulta o estado atual (papel e se ativo) de um usuário autenticado.
+// Quando configurado, revoga imediatamente o acesso de usuários desativados ou rebaixados
+// mesmo antes da expiração do access token JWT.
+type UserStatusChecker func(ctx context.Context, userID uuid.UUID) (role domain.Role, active bool, err error)
+
+type authMiddlewareConfig struct {
+	userStatusChecker UserStatusChecker
+	log               *slog.Logger
+}
+
+// AuthOption configura comportamentos opcionais de NewStrictAuthMiddleware.
+type AuthOption func(*authMiddlewareConfig)
+
+// WithUserStatusChecker configura a verificação em tempo real de status e papel do usuário.
+func WithUserStatusChecker(fn UserStatusChecker) AuthOption {
+	return func(cfg *authMiddlewareConfig) {
+		cfg.userStatusChecker = fn
+	}
+}
+
+// WithAuthLogger configura o logger estruturado usado para registrar negações de autorização.
+func WithAuthLogger(log *slog.Logger) AuthOption {
+	return func(cfg *authMiddlewareConfig) {
+		cfg.log = log
+	}
+}
+
 // DefaultOperationPolicies mapeia explicitamente a política de acesso por operationID do OpenAPI.
 // Operações não cadastradas falham fechadas (negam acesso por padrão).
 func DefaultOperationPolicies() map[string]OperationPolicy {
 	adminOnly := []domain.Role{domain.RoleAdmin}
+	adminAndKitchen := []domain.Role{domain.RoleAdmin, domain.RoleCozinha}
 
 	return map[string]OperationPolicy{
 		// System & Public
@@ -73,6 +103,34 @@ func DefaultOperationPolicies() map[string]OperationPolicy {
 		"adminCreateProductVariant": {AllowedRoles: adminOnly},
 		"adminUpdateProductVariant": {AllowedRoles: adminOnly},
 		"adminDeleteProductVariant": {AllowedRoles: adminOnly},
+
+		// Suppliers (cadastro e compras)
+		"adminListSuppliers":  {AllowedRoles: adminOnly},
+		"adminGetSupplier":    {AllowedRoles: adminOnly},
+		"adminCreateSupplier": {AllowedRoles: adminOnly},
+		"adminUpdateSupplier": {AllowedRoles: adminOnly},
+		"adminDeleteSupplier": {AllowedRoles: adminOnly},
+
+		// Materials
+		"adminListMaterials":  {AllowedRoles: adminAndKitchen},
+		"adminGetMaterial":    {AllowedRoles: adminAndKitchen},
+		"adminCreateMaterial": {AllowedRoles: adminOnly},
+		"adminUpdateMaterial": {AllowedRoles: adminOnly},
+		"adminDeleteMaterial": {AllowedRoles: adminOnly},
+
+		// Recipes
+		"adminListRecipes":  {AllowedRoles: adminAndKitchen},
+		"adminGetRecipe":    {AllowedRoles: adminAndKitchen},
+		"adminUpsertRecipe": {AllowedRoles: adminOnly},
+		"adminDeleteRecipe": {AllowedRoles: adminOnly},
+
+		// Production & Stock (cozinha pode produzir lotes e registrar perdas)
+		"adminListProductionBatches": {AllowedRoles: adminAndKitchen},
+		"adminGetProductionBatch":    {AllowedRoles: adminAndKitchen},
+		"adminCreateProductionBatch": {AllowedRoles: adminAndKitchen},
+		"adminListStockMovements":    {AllowedRoles: adminAndKitchen},
+		"adminCreateStockMovement":   {AllowedRoles: adminAndKitchen},
+		"adminListStockAlerts":       {AllowedRoles: adminAndKitchen},
 	}
 }
 
@@ -88,16 +146,53 @@ func GetAuthenticatedUser(ctx context.Context) (AuthenticatedUser, bool) {
 }
 
 // NewStrictAuthMiddleware aplica autenticação JWT e autorização RBAC por operationID (fail-closed).
-func NewStrictAuthMiddleware(jwtManager *security.JWTManager, policies map[string]OperationPolicy) oapi.StrictMiddlewareFunc {
+func NewStrictAuthMiddleware(
+	jwtManager *security.JWTManager,
+	policies map[string]OperationPolicy,
+	opts ...AuthOption,
+) oapi.StrictMiddlewareFunc {
+	cfg := authMiddlewareConfig{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	// Normaliza as chaves uma única vez para busca O(1) insensível a maiúsculas/minúsculas
+	// (oapi-codegen passa operationIDs em PascalCase nos wrappers, ex.: "AdminListUsers").
+	normalizedPolicies := make(map[string]OperationPolicy, len(policies))
+	for key, policy := range policies {
+		normalizedPolicies[strings.ToLower(key)] = policy
+	}
+
 	return func(next oapi.StrictHandlerFunc, operationID string) oapi.StrictHandlerFunc {
+		policy, exists := normalizedPolicies[strings.ToLower(operationID)]
+
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
-			policy, exists := findPolicy(policies, operationID)
 			if !exists {
+				if cfg.log != nil {
+					cfg.log.Warn("authorization denied: missing policy",
+						slog.String("request_id", GetRequestID(ctx)),
+						slog.String("operation_id", operationID),
+						slog.String("path", r.URL.Path),
+					)
+				}
 				return nil, domain.NewForbiddenError("Operação sem política de autorização configurada")
 			}
 
 			if policy.Public {
 				return next(ctx, w, r, request)
+			}
+
+			if len(policy.AllowedRoles) == 0 {
+				if cfg.log != nil {
+					cfg.log.Warn("authorization denied: empty allowed roles",
+						slog.String("request_id", GetRequestID(ctx)),
+						slog.String("operation_id", operationID),
+						slog.String("path", r.URL.Path),
+					)
+				}
+				return nil, domain.NewForbiddenError("Operação sem papéis autorizados configurados")
 			}
 
 			if jwtManager == nil {
@@ -114,31 +209,83 @@ func NewStrictAuthMiddleware(jwtManager *security.JWTManager, policies map[strin
 				return nil, err
 			}
 
-			if len(policy.AllowedRoles) > 0 && !slices.Contains(policy.AllowedRoles, claims.Role) {
+			effectiveRole := claims.Role
+			if cfg.userStatusChecker != nil {
+				liveRole, active, checkErr := cfg.userStatusChecker(ctx, claims.UserID)
+				if checkErr != nil {
+					return nil, checkErr
+				}
+				if !active {
+					if cfg.log != nil {
+						cfg.log.Warn("authentication rejected: inactive user",
+							slog.String("request_id", GetRequestID(ctx)),
+							slog.String("user_id", claims.UserID.String()),
+							slog.String("operation_id", operationID),
+						)
+					}
+					return nil, domain.NewUnauthorizedError("Usuário inativo")
+				}
+				effectiveRole = liveRole
+			}
+
+			if !slices.Contains(policy.AllowedRoles, effectiveRole) {
+				if cfg.log != nil {
+					cfg.log.Warn("authorization denied: insufficient role",
+						slog.String("request_id", GetRequestID(ctx)),
+						slog.String("user_id", claims.UserID.String()),
+						slog.String("role", string(effectiveRole)),
+						slog.String("operation_id", operationID),
+						slog.String("path", r.URL.Path),
+					)
+				}
 				return nil, domain.NewForbiddenError("Permissão insuficiente para executar esta operação")
 			}
 
 			authCtx := ContextWithAuthenticatedUser(ctx, AuthenticatedUser{
 				ID:    claims.UserID,
 				Email: claims.Email,
-				Role:  claims.Role,
+				Role:  effectiveRole,
 			})
 			return next(authCtx, w, r, request)
 		}
 	}
 }
 
-func findPolicy(policies map[string]OperationPolicy, operationID string) (OperationPolicy, bool) {
-	if policy, ok := policies[operationID]; ok {
-		return policy, true
-	}
-	// oapi-codegen passa operationIDs em PascalCase nos wrappers (ex.: "AdminListUsers").
-	for key, policy := range policies {
-		if strings.EqualFold(key, operationID) {
-			return policy, true
+// AdminAuthPreCheck valida o Bearer JWT em rotas administrativas protegidas antes que os
+// wrappers gerados pelo oapi-codegen leiam e decodifiquem o corpo JSON/multipart da requisição.
+func AdminAuthPreCheck(jwtManager *security.JWTManager, log *slog.Logger) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		if jwtManager == nil {
+			return next
 		}
+
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodOptions || !requiresAdminPreAuth(r.URL.Path) {
+				next.ServeHTTP(w, r)
+				return
+			}
+
+			token, err := extractBearerToken(r.Header.Get("Authorization"))
+			if err != nil {
+				response.Error(w, log, err)
+				return
+			}
+
+			if _, err := jwtManager.ParseAccessToken(token); err != nil {
+				response.Error(w, log, err)
+				return
+			}
+
+			next.ServeHTTP(w, r)
+		})
 	}
-	return OperationPolicy{}, false
+}
+
+func requiresAdminPreAuth(path string) bool {
+	if !strings.HasPrefix(path, "/api/v1/admin/") {
+		return false
+	}
+	return path != "/api/v1/admin/auth/login" && path != "/api/v1/admin/auth/refresh"
 }
 
 func extractBearerToken(header string) (string, error) {

@@ -8,6 +8,19 @@ SELECT id, name, email, password_hash, role, active, created_at, updated_at
 FROM users
 WHERE id = $1;
 
+-- name: GetUserByIDForUpdate :one
+SELECT id, name, email, password_hash, role, active, created_at, updated_at
+FROM users
+WHERE id = $1
+FOR UPDATE;
+
+-- name: ListActiveAdminIDsForUpdate :many
+SELECT id
+FROM users
+WHERE role = 'admin' AND active = TRUE
+ORDER BY id ASC
+FOR UPDATE;
+
 -- name: GetUserByEmail :one
 SELECT id, name, email, password_hash, role, active, created_at, updated_at
 FROM users
@@ -71,3 +84,8 @@ WHERE family_id = $1 AND revoked_at IS NULL;
 UPDATE refresh_tokens
 SET revoked_at = NOW()
 WHERE user_id = $1 AND revoked_at IS NULL;
+
+-- name: DeleteExpiredRefreshTokens :execrows
+DELETE FROM refresh_tokens
+WHERE expires_at < NOW()
+   OR (revoked_at IS NOT NULL AND revoked_at < NOW() - INTERVAL '30 days');

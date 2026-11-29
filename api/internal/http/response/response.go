@@ -77,6 +77,8 @@ func statusFromCode(code domain.ErrorCode) int {
 	switch code {
 	case domain.CodeValidation, domain.CodeInvalidJSON:
 		return http.StatusBadRequest
+	case domain.CodePayloadTooLarge:
+		return http.StatusRequestEntityTooLarge
 	case domain.CodeUnauthorized:
 		return http.StatusUnauthorized
 	case domain.CodeForbidden:

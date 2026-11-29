@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -34,14 +35,15 @@ type JWTManager struct {
 
 // NewJWTManager constrói um JWTManager usando segredo HMAC-SHA256 e TTL definidos.
 func NewJWTManager(secret string, accessTTL time.Duration) (*JWTManager, error) {
-	if len(secret) < 32 {
+	trimmed := strings.TrimSpace(secret)
+	if len(trimmed) < 32 {
 		return nil, errors.New("jwt secret must be at least 32 characters")
 	}
 	if accessTTL <= 0 {
 		return nil, errors.New("jwt access TTL must be positive")
 	}
 	return &JWTManager{
-		secret:    []byte(secret),
+		secret:    []byte(trimmed),
 		accessTTL: accessTTL,
 		nowFunc:   time.Now,
 	}, nil
@@ -57,7 +59,9 @@ func (m *JWTManager) GenerateAccessToken(user domain.User) (string, int, error) 
 		Email:  user.Email,
 		Role:   user.Role,
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        uuid.NewString(),
 			Issuer:    jwtIssuer,
+			Audience:  jwt.ClaimStrings{jwtIssuer},
 			Subject:   user.ID.String(),
 			IssuedAt:  jwt.NewNumericDate(now),
 			NotBefore: jwt.NewNumericDate(now),
@@ -74,13 +78,15 @@ func (m *JWTManager) GenerateAccessToken(user domain.User) (string, int, error) 
 	return signed, int(m.accessTTL.Seconds()), nil
 }
 
-// ParseAccessToken valida a assinatura, algoritmo, emissor e expiração de um JWT de acesso.
+// ParseAccessToken valida a assinatura, algoritmo, emissor, audiência e expiração de um JWT de acesso.
 func (m *JWTManager) ParseAccessToken(tokenString string) (*AccessClaims, error) {
 	var claims AccessClaims
 
 	parser := jwt.NewParser(
 		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
 		jwt.WithIssuer(jwtIssuer),
+		jwt.WithAudience(jwtIssuer),
+		jwt.WithExpirationRequired(),
 		jwt.WithTimeFunc(m.nowFunc),
 	)
 

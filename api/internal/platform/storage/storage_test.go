@@ -294,7 +294,7 @@ func TestS3Storage(t *testing.T) {
 
 		_, err = storage.NewS3Storage(ctx, storage.S3Config{Bucket: "b", Region: "us-east-1", AccessKey: "k"})
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "credentials are required")
+		assert.Contains(t, err.Error(), "must provide both access key and secret key")
 
 		_, err = storage.NewS3Storage(ctx, storage.S3Config{
 			Bucket:    "b",

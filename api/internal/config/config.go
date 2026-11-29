@@ -4,6 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"log/slog"
+	"net/netip"
+	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -19,6 +23,8 @@ const (
 	StorageDriverS3    = "s3"
 )
 
+const defaultLocalStoragePublicURL = "http://localhost:8080/uploads"
+
 // Config agrupa todas as configurações da aplicação carregadas via variáveis de ambiente.
 type Config struct {
 	AppEnv                string        `env:"APP_ENV" envDefault:"development"`
@@ -27,8 +33,10 @@ type Config struct {
 	LogLevel              string        `env:"LOG_LEVEL" envDefault:"info"`
 	DatabaseURL           string        `env:"DATABASE_URL,required"`
 	AutoMigrate           bool          `env:"AUTO_MIGRATE" envDefault:"true"`
-	AllowedOrigins        []string      `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://localhost:5173"`
+	AllowedOrigins        []string      `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://localhost:5173,wails://wails"`
+	TrustedProxies        []string      `env:"TRUSTED_PROXIES" envSeparator:","`
 	RateLimitRPM          int           `env:"RATE_LIMIT_RPM" envDefault:"120"`
+	AuthRateLimitRPM      int           `env:"AUTH_RATE_LIMIT_RPM" envDefault:"15"`
 	ReadTimeout           time.Duration `env:"HTTP_READ_TIMEOUT" envDefault:"10s"`
 	WriteTimeout          time.Duration `env:"HTTP_WRITE_TIMEOUT" envDefault:"30s"`
 	IdleTimeout           time.Duration `env:"HTTP_IDLE_TIMEOUT" envDefault:"60s"`
@@ -40,7 +48,7 @@ type Config struct {
 	SeedAdminPassword     string        `env:"SEED_ADMIN_PASSWORD" envDefault:""`
 	StorageDriver         string        `env:"STORAGE_DRIVER" envDefault:"local"`
 	StorageLocalDir       string        `env:"STORAGE_LOCAL_DIR" envDefault:"./uploads"`
-	StoragePublicURL      string        `env:"STORAGE_PUBLIC_URL" envDefault:"http://localhost:8080/uploads"`
+	StoragePublicURL      string        `env:"STORAGE_PUBLIC_URL" envDefault:""`
 	StorageMaxUploadBytes int64         `env:"STORAGE_MAX_UPLOAD_BYTES" envDefault:"5242880"`
 	StorageS3Endpoint     string        `env:"STORAGE_S3_ENDPOINT" envDefault:""`
 	StorageS3Region       string        `env:"STORAGE_S3_REGION" envDefault:"us-east-1"`
@@ -57,15 +65,41 @@ func (c Config) Address() string {
 
 // IsProduction indica se a aplicação está rodando em ambiente produtivo.
 func (c Config) IsProduction() bool {
-	return strings.EqualFold(c.AppEnv, "production")
+	return strings.EqualFold(c.AppEnv, "production") || strings.EqualFold(c.AppEnv, "prod")
 }
 
-// Load lê arquivos .env locais (se existirem) e faz o parse das variáveis de ambiente.
+// IsDevelopmentOrTest indica se o ambiente atual é de desenvolvimento local ou testes automatizados.
+func (c Config) IsDevelopmentOrTest() bool {
+	return strings.EqualFold(c.AppEnv, "development") || strings.EqualFold(c.AppEnv, "test")
+}
+
+// LogValue redige campos sensíveis para evitar vazamento acidental em logs estruturados.
+func (c Config) LogValue() slog.Value {
+	return slog.GroupValue(
+		slog.String("app_env", c.AppEnv),
+		slog.String("addr", c.Address()),
+		slog.String("log_level", c.LogLevel),
+		slog.String("database_url", "[REDACTED]"),
+		slog.Bool("auto_migrate", c.AutoMigrate),
+		slog.Int("rate_limit_rpm", c.RateLimitRPM),
+		slog.Int("auth_rate_limit_rpm", c.AuthRateLimitRPM),
+		slog.String("jwt_access_secret", "[REDACTED]"),
+		slog.String("seed_admin_password", "[REDACTED]"),
+		slog.String("storage_driver", c.StorageDriver),
+		slog.String("storage_s3_access_key", "[REDACTED]"),
+		slog.String("storage_s3_secret_key", "[REDACTED]"),
+	)
+}
+
+// Load lê arquivos .env locais (fora de produção) e faz o parse/validação das variáveis de ambiente.
 func Load() (*Config, error) {
-	// Em desenvolvimento o .env pode estar na raiz do monorepo ou dentro de api/.
-	for _, path := range []string{".env", "../.env"} {
-		if err := godotenv.Load(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, fmt.Errorf("load %s: %w", path, err)
+	rawEnv := strings.TrimSpace(os.Getenv("APP_ENV"))
+	if !strings.EqualFold(rawEnv, "production") && !strings.EqualFold(rawEnv, "prod") {
+		// Em desenvolvimento o .env pode estar na raiz do monorepo ou dentro de api/.
+		for _, path := range []string{".env", "../.env"} {
+			if err := godotenv.Load(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				return nil, fmt.Errorf("load %s: %w", path, err)
+			}
 		}
 	}
 
@@ -74,6 +108,10 @@ func Load() (*Config, error) {
 		return nil, fmt.Errorf("parse environment config: %w", err)
 	}
 
+	cfg.AppEnv = strings.TrimSpace(cfg.AppEnv)
+	cfg.JWTAccessSecret = strings.TrimSpace(cfg.JWTAccessSecret)
+	cfg.StoragePublicURL = strings.TrimSpace(cfg.StoragePublicURL)
+
 	if cfg.Port <= 0 || cfg.Port > 65535 {
 		return nil, fmt.Errorf("invalid API_PORT: %d", cfg.Port)
 	}
@@ -81,21 +119,49 @@ func Load() (*Config, error) {
 	if cfg.RateLimitRPM <= 0 {
 		return nil, fmt.Errorf("invalid RATE_LIMIT_RPM: %d", cfg.RateLimitRPM)
 	}
-
-	if len(strings.TrimSpace(cfg.JWTAccessSecret)) < 32 {
-		return nil, fmt.Errorf("invalid JWT_ACCESS_SECRET: must be at least 32 characters")
+	if cfg.AuthRateLimitRPM <= 0 {
+		return nil, fmt.Errorf("invalid AUTH_RATE_LIMIT_RPM: %d", cfg.AuthRateLimitRPM)
+	}
+	if cfg.ReadTimeout <= 0 {
+		return nil, fmt.Errorf("invalid HTTP_READ_TIMEOUT: %s", cfg.ReadTimeout)
+	}
+	if cfg.WriteTimeout <= 0 {
+		return nil, fmt.Errorf("invalid HTTP_WRITE_TIMEOUT: %s", cfg.WriteTimeout)
+	}
+	if cfg.IdleTimeout <= 0 {
+		return nil, fmt.Errorf("invalid HTTP_IDLE_TIMEOUT: %s", cfg.IdleTimeout)
 	}
 
-	if cfg.IsProduction() && cfg.JWTAccessSecret == defaultDevJWTSecret {
-		return nil, fmt.Errorf("invalid JWT_ACCESS_SECRET: default development secret cannot be used in production")
+	if len(cfg.JWTAccessSecret) < 32 {
+		return nil, fmt.Errorf("invalid JWT_ACCESS_SECRET: must be at least 32 characters")
+	}
+	if !cfg.IsDevelopmentOrTest() && cfg.JWTAccessSecret == defaultDevJWTSecret {
+		return nil, fmt.Errorf("invalid JWT_ACCESS_SECRET: default development secret cannot be used outside development/test")
 	}
 
 	if cfg.JWTAccessTTL <= 0 {
 		return nil, fmt.Errorf("invalid JWT_ACCESS_TTL: %s", cfg.JWTAccessTTL)
 	}
-
 	if cfg.JWTRefreshTTL <= 0 {
 		return nil, fmt.Errorf("invalid JWT_REFRESH_TTL: %s", cfg.JWTRefreshTTL)
+	}
+
+	cleanOrigins, err := validateAllowedOrigins(cfg.AllowedOrigins, cfg.IsProduction())
+	if err != nil {
+		return nil, err
+	}
+	cfg.AllowedOrigins = cleanOrigins
+
+	cleanProxies, err := validateTrustedProxies(cfg.TrustedProxies)
+	if err != nil {
+		return nil, err
+	}
+	cfg.TrustedProxies = cleanProxies
+
+	if cfg.IsProduction() {
+		if err := validateProductionDatabaseURL(cfg.DatabaseURL); err != nil {
+			return nil, err
+		}
 	}
 
 	if cfg.StorageMaxUploadBytes <= 0 {
@@ -108,6 +174,12 @@ func Load() (*Config, error) {
 		if strings.TrimSpace(cfg.StorageLocalDir) == "" {
 			return nil, fmt.Errorf("invalid STORAGE_LOCAL_DIR: must not be empty")
 		}
+		if cfg.StoragePublicURL == "" {
+			cfg.StoragePublicURL = defaultLocalStoragePublicURL
+		}
+		if cfg.IsProduction() && isLocalhostURL(cfg.StoragePublicURL) {
+			return nil, fmt.Errorf("invalid STORAGE_PUBLIC_URL: localhost URL cannot be used in production")
+		}
 	case StorageDriverS3:
 		if strings.TrimSpace(cfg.StorageS3Bucket) == "" {
 			return nil, fmt.Errorf("invalid STORAGE_S3_BUCKET: required when STORAGE_DRIVER=s3")
@@ -115,12 +187,85 @@ func Load() (*Config, error) {
 		if strings.TrimSpace(cfg.StorageS3Region) == "" {
 			return nil, fmt.Errorf("invalid STORAGE_S3_REGION: required when STORAGE_DRIVER=s3")
 		}
-		if strings.TrimSpace(cfg.StorageS3AccessKey) == "" || strings.TrimSpace(cfg.StorageS3SecretKey) == "" {
-			return nil, fmt.Errorf("invalid STORAGE_S3 credentials: access key and secret key are required when STORAGE_DRIVER=s3")
+		hasAccess := strings.TrimSpace(cfg.StorageS3AccessKey) != ""
+		hasSecret := strings.TrimSpace(cfg.StorageS3SecretKey) != ""
+		if hasAccess != hasSecret {
+			return nil, fmt.Errorf("invalid STORAGE_S3 credentials: provide both access key and secret key, or omit both to use the default IAM credential chain")
+		}
+		if cfg.IsProduction() {
+			if ep := strings.TrimSpace(cfg.StorageS3Endpoint); ep != "" && strings.HasPrefix(strings.ToLower(ep), "http://") {
+				return nil, fmt.Errorf("invalid STORAGE_S3_ENDPOINT: plaintext http:// endpoint is not allowed in production")
+			}
+			if cfg.StoragePublicURL != "" && isLocalhostURL(cfg.StoragePublicURL) {
+				return nil, fmt.Errorf("invalid STORAGE_PUBLIC_URL: localhost URL cannot be used in production")
+			}
 		}
 	default:
 		return nil, fmt.Errorf("invalid STORAGE_DRIVER %q: must be local or s3", cfg.StorageDriver)
 	}
 
 	return &cfg, nil
+}
+
+func validateAllowedOrigins(raw []string, isProduction bool) ([]string, error) {
+	cleaned := make([]string, 0, len(raw))
+	for _, entry := range raw {
+		origin := strings.TrimSpace(entry)
+		if origin == "" {
+			continue
+		}
+		if origin == "*" {
+			return nil, fmt.Errorf("invalid CORS_ALLOWED_ORIGINS: wildcard '*' is not allowed")
+		}
+		if isProduction && isLocalhostURL(origin) {
+			return nil, fmt.Errorf("invalid CORS_ALLOWED_ORIGINS: localhost origin %q is not allowed in production", origin)
+		}
+		cleaned = append(cleaned, origin)
+	}
+	if len(cleaned) == 0 {
+		return nil, fmt.Errorf("invalid CORS_ALLOWED_ORIGINS: at least one allowed origin is required")
+	}
+	return cleaned, nil
+}
+
+func validateTrustedProxies(raw []string) ([]string, error) {
+	cleaned := make([]string, 0, len(raw))
+	for _, entry := range raw {
+		val := strings.TrimSpace(entry)
+		if val == "" {
+			continue
+		}
+		if strings.Contains(val, "/") {
+			if _, err := netip.ParsePrefix(val); err != nil {
+				return nil, fmt.Errorf("invalid TRUSTED_PROXIES entry %q: %w", val, err)
+			}
+		} else {
+			if _, err := netip.ParseAddr(val); err != nil {
+				return nil, fmt.Errorf("invalid TRUSTED_PROXIES entry %q: %w", val, err)
+			}
+		}
+		cleaned = append(cleaned, val)
+	}
+	return cleaned, nil
+}
+
+func validateProductionDatabaseURL(rawURL string) error {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil {
+		return fmt.Errorf("invalid DATABASE_URL: %w", err)
+	}
+	sslMode := strings.ToLower(strings.TrimSpace(parsed.Query().Get("sslmode")))
+	if sslMode == "disable" {
+		return fmt.Errorf("invalid DATABASE_URL: sslmode=disable is not allowed in production")
+	}
+	return nil
+}
+
+func isLocalhostURL(raw string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(parsed.Hostname())
+	return host == "localhost" || host == "127.0.0.1" || host == "::1"
 }

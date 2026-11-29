@@ -67,6 +67,11 @@ func (s *UserService) List(ctx context.Context, role *domain.Role, page, pageSiz
 		})
 	}
 
+	offset, err := calcPaginationOffset(page, pageSize)
+	if err != nil {
+		return nil, domain.PaginationMeta{}, err
+	}
+
 	var roleFilter pgtype.Text
 	if role != nil {
 		if !role.IsValid() {
@@ -82,7 +87,6 @@ func (s *UserService) List(ctx context.Context, role *domain.Role, page, pageSiz
 		return nil, domain.PaginationMeta{}, domain.NewInternalError("Erro ao contar usuários", err)
 	}
 
-	offset := int32((page - 1) * pageSize)
 	rows, err := s.queries.ListUsers(ctx, sqlc.ListUsersParams{
 		Role:   roleFilter,
 		Limit:  int32(pageSize),
@@ -126,7 +130,7 @@ func (s *UserService) Create(ctx context.Context, input CreateUserInput) (*domai
 	if !isValidEmail(email) {
 		details["email"] = "formato de e-mail inválido"
 	}
-	if len(input.Password) < 8 || len(input.Password) > 128 {
+	if len(input.Password) < 8 || len(input.Password) > security.MaxPasswordBytes {
 		details["password"] = "deve ter entre 8 e 128 caracteres"
 	}
 	if !input.Role.IsValid() {
@@ -167,7 +171,8 @@ func (s *UserService) Create(ctx context.Context, input CreateUserInput) (*domai
 }
 
 // Update altera dados cadastrais, papel, status ativo ou senha de um funcionário,
-// revogando refresh tokens ativos quando a segurança da conta é afetada.
+// revogando refresh tokens ativos quando a segurança da conta é afetada e impedindo
+// remoção/desativação do último administrador ativo.
 func (s *UserService) Update(ctx context.Context, actorID, targetID uuid.UUID, input UpdateUserInput) (*domain.User, error) {
 	if input.Name == nil && input.Role == nil && input.Active == nil && input.Password == nil {
 		return nil, domain.NewValidationError("Informe ao menos um campo para atualização", nil)
@@ -180,7 +185,7 @@ func (s *UserService) Update(ctx context.Context, actorID, targetID uuid.UUID, i
 	if input.Role != nil && !input.Role.IsValid() {
 		details["role"] = "deve ser admin, atendente, cozinha ou entregador"
 	}
-	if input.Password != nil && (len(*input.Password) < 8 || len(*input.Password) > 128) {
+	if input.Password != nil && (len(*input.Password) < 8 || len(*input.Password) > security.MaxPasswordBytes) {
 		details["password"] = "deve ter entre 8 e 128 caracteres"
 	}
 	if len(details) > 0 {
@@ -200,10 +205,33 @@ func (s *UserService) Update(ctx context.Context, actorID, targetID uuid.UUID, i
 		}
 	}
 
+	// Gera o hash Argon2id fora da transação para não segurar conexão/lock do banco durante CPU-bound hashing.
+	var precomputedPasswordHash string
+	if input.Password != nil {
+		hashed, hashErr := s.hasher.Hash(*input.Password)
+		if hashErr != nil {
+			return nil, domain.NewInternalError("Erro ao gerar hash da nova senha", hashErr)
+		}
+		precomputedPasswordHash = hashed
+	}
+
+	mayReduceAdmins := (input.Role != nil && *input.Role != domain.RoleAdmin) || (input.Active != nil && !*input.Active)
+
 	var updated *domain.User
 
 	err := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		current, err := q.GetUserByID(ctx, targetID)
+		// Obtém lock determinístico (ORDER BY id ASC) em todos os admins ativos antes do targetID
+		// para evitar deadlock caso dois administradores tentem se rebaixar/desativar simultaneamente.
+		var activeAdminIDs []uuid.UUID
+		if mayReduceAdmins {
+			var err error
+			activeAdminIDs, err = q.ListActiveAdminIDsForUpdate(ctx)
+			if err != nil {
+				return domain.NewInternalError("Erro ao validar administradores ativos", err)
+			}
+		}
+
+		current, err := q.GetUserByIDForUpdate(ctx, targetID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Usuário não encontrado")
@@ -232,14 +260,16 @@ func (s *UserService) Update(ctx context.Context, actorID, targetID uuid.UUID, i
 			}
 		}
 
+		removingActiveAdmin := current.Role == string(domain.RoleAdmin) && current.Active &&
+			(nextRole != string(domain.RoleAdmin) || !nextActive)
+		if removingActiveAdmin && len(activeAdminIDs) <= 1 {
+			return domain.NewConflictError("O sistema precisa manter ao menos um administrador ativo")
+		}
+
 		nextPasswordHash := current.PasswordHash
 		passwordChanged := false
 		if input.Password != nil {
-			hashed, hashErr := s.hasher.Hash(*input.Password)
-			if hashErr != nil {
-				return domain.NewInternalError("Erro ao gerar hash da nova senha", hashErr)
-			}
-			nextPasswordHash = hashed
+			nextPasswordHash = precomputedPasswordHash
 			passwordChanged = true
 		}
 
