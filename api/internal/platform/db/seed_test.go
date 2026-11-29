@@ -90,7 +90,7 @@ func TestSeedAdmin_Integration(t *testing.T) {
 		assert.Zero(t, count)
 	})
 
-	t.Run("validates password length >= 8 chars", func(t *testing.T) {
+	t.Run("validates password length and blocks default example password in production", func(t *testing.T) {
 		cleanUsers(t)
 
 		err := db.SeedAdmin(ctx, pool, &config.Config{
@@ -99,7 +99,16 @@ func TestSeedAdmin_Integration(t *testing.T) {
 			SeedAdminPassword: "1234567",
 		}, hasher, nil)
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "at least 8 characters")
+		assert.Contains(t, err.Error(), "must be between 8 and 128 characters")
+
+		err = db.SeedAdmin(ctx, pool, &config.Config{
+			AppEnv:            "production",
+			SeedAdminName:     "Admin",
+			SeedAdminEmail:    "admin@doceria.com",
+			SeedAdminPassword: "Admin#123456",
+		}, hasher, nil)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "default example password cannot be used in production")
 
 		count, countErr := queries.CountUsers(ctx)
 		require.NoError(t, countErr)

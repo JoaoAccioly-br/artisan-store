@@ -314,6 +314,27 @@ func (q *Queries) GetCategoryByID(ctx context.Context, id uuid.UUID) (Category, 
 	return i, err
 }
 
+const getCategoryByIDForUpdate = `-- name: GetCategoryByIDForUpdate :one
+SELECT id, name, slug, sort_order, active, created_at, updated_at FROM categories
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetCategoryByIDForUpdate(ctx context.Context, id uuid.UUID) (Category, error) {
+	row := q.db.QueryRow(ctx, getCategoryByIDForUpdate, id)
+	var i Category
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Slug,
+		&i.SortOrder,
+		&i.Active,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getProductByID = `-- name: GetProductByID :one
 SELECT id, category_id, name, slug, description, image_url, image_key, service_type, prep_time_minutes, active, available_online, featured, sort_order, created_at, updated_at FROM products
 WHERE id = $1
@@ -321,6 +342,35 @@ WHERE id = $1
 
 func (q *Queries) GetProductByID(ctx context.Context, id uuid.UUID) (Product, error) {
 	row := q.db.QueryRow(ctx, getProductByID, id)
+	var i Product
+	err := row.Scan(
+		&i.ID,
+		&i.CategoryID,
+		&i.Name,
+		&i.Slug,
+		&i.Description,
+		&i.ImageUrl,
+		&i.ImageKey,
+		&i.ServiceType,
+		&i.PrepTimeMinutes,
+		&i.Active,
+		&i.AvailableOnline,
+		&i.Featured,
+		&i.SortOrder,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getProductByIDForUpdate = `-- name: GetProductByIDForUpdate :one
+SELECT id, category_id, name, slug, description, image_url, image_key, service_type, prep_time_minutes, active, available_online, featured, sort_order, created_at, updated_at FROM products
+WHERE id = $1
+FOR UPDATE
+`
+
+func (q *Queries) GetProductByIDForUpdate(ctx context.Context, id uuid.UUID) (Product, error) {
+	row := q.db.QueryRow(ctx, getProductByIDForUpdate, id)
 	var i Product
 	err := row.Scan(
 		&i.ID,
@@ -516,6 +566,37 @@ func (q *Queries) GetStoreSettings(ctx context.Context) (StoreSetting, error) {
 	return i, err
 }
 
+const getStoreSettingsForUpdate = `-- name: GetStoreSettingsForUpdate :one
+SELECT id, singleton_key, store_name, description, phone, whatsapp, email, address_line, opening_hours, accepted_payment_methods, manual_status, allow_scheduling, pix_reservation_ttl_minutes, auto_hide_out_of_stock, created_at, updated_at FROM store_settings
+WHERE singleton_key = TRUE
+LIMIT 1
+FOR UPDATE
+`
+
+func (q *Queries) GetStoreSettingsForUpdate(ctx context.Context) (StoreSetting, error) {
+	row := q.db.QueryRow(ctx, getStoreSettingsForUpdate)
+	var i StoreSetting
+	err := row.Scan(
+		&i.ID,
+		&i.SingletonKey,
+		&i.StoreName,
+		&i.Description,
+		&i.Phone,
+		&i.Whatsapp,
+		&i.Email,
+		&i.AddressLine,
+		&i.OpeningHours,
+		&i.AcceptedPaymentMethods,
+		&i.ManualStatus,
+		&i.AllowScheduling,
+		&i.PixReservationTtlMinutes,
+		&i.AutoHideOutOfStock,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const listActiveCategories = `-- name: ListActiveCategories :many
 SELECT id, name, slug, sort_order, active, created_at, updated_at FROM categories
 WHERE active = TRUE
@@ -666,6 +747,7 @@ SELECT
     p.category_id,
     c.name AS category_name,
     c.slug AS category_slug,
+    c.sort_order AS category_sort_order,
     p.name,
     p.slug,
     p.description,
@@ -698,18 +780,19 @@ type ListPublicMenuProductsParams struct {
 }
 
 type ListPublicMenuProductsRow struct {
-	ID              uuid.UUID   `json:"id"`
-	CategoryID      uuid.UUID   `json:"category_id"`
-	CategoryName    string      `json:"category_name"`
-	CategorySlug    string      `json:"category_slug"`
-	Name            string      `json:"name"`
-	Slug            string      `json:"slug"`
-	Description     string      `json:"description"`
-	ImageUrl        pgtype.Text `json:"image_url"`
-	ServiceType     string      `json:"service_type"`
-	PrepTimeMinutes int32       `json:"prep_time_minutes"`
-	Featured        bool        `json:"featured"`
-	SortOrder       int32       `json:"sort_order"`
+	ID                uuid.UUID   `json:"id"`
+	CategoryID        uuid.UUID   `json:"category_id"`
+	CategoryName      string      `json:"category_name"`
+	CategorySlug      string      `json:"category_slug"`
+	CategorySortOrder int32       `json:"category_sort_order"`
+	Name              string      `json:"name"`
+	Slug              string      `json:"slug"`
+	Description       string      `json:"description"`
+	ImageUrl          pgtype.Text `json:"image_url"`
+	ServiceType       string      `json:"service_type"`
+	PrepTimeMinutes   int32       `json:"prep_time_minutes"`
+	Featured          bool        `json:"featured"`
+	SortOrder         int32       `json:"sort_order"`
 }
 
 func (q *Queries) ListPublicMenuProducts(ctx context.Context, arg ListPublicMenuProductsParams) ([]ListPublicMenuProductsRow, error) {
@@ -731,6 +814,7 @@ func (q *Queries) ListPublicMenuProducts(ctx context.Context, arg ListPublicMenu
 			&i.CategoryID,
 			&i.CategoryName,
 			&i.CategorySlug,
+			&i.CategorySortOrder,
 			&i.Name,
 			&i.Slug,
 			&i.Description,

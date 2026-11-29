@@ -18,6 +18,24 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for AdjustmentDirection.
+const (
+	In  AdjustmentDirection = "in"
+	Out AdjustmentDirection = "out"
+)
+
+// Valid indicates whether the value is a known member of the AdjustmentDirection enum.
+func (e AdjustmentDirection) Valid() bool {
+	switch e {
+	case In:
+		return true
+	case Out:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HealthResponseDatabase.
 const (
 	Down HealthResponseDatabase = "down"
@@ -48,6 +66,75 @@ func (e HealthResponseStatus) Valid() bool {
 	case Degraded:
 		return true
 	case Ok:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ManualStockMovementType.
+const (
+	ManualStockMovementTypeAjuste        ManualStockMovementType = "ajuste"
+	ManualStockMovementTypeEntradaCompra ManualStockMovementType = "entrada_compra"
+	ManualStockMovementTypePerda         ManualStockMovementType = "perda"
+)
+
+// Valid indicates whether the value is a known member of the ManualStockMovementType enum.
+func (e ManualStockMovementType) Valid() bool {
+	switch e {
+	case ManualStockMovementTypeAjuste:
+		return true
+	case ManualStockMovementTypeEntradaCompra:
+		return true
+	case ManualStockMovementTypePerda:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MaterialBaseUnit.
+const (
+	MaterialBaseUnitG  MaterialBaseUnit = "g"
+	MaterialBaseUnitMl MaterialBaseUnit = "ml"
+	MaterialBaseUnitUn MaterialBaseUnit = "un"
+)
+
+// Valid indicates whether the value is a known member of the MaterialBaseUnit enum.
+func (e MaterialBaseUnit) Valid() bool {
+	switch e {
+	case MaterialBaseUnitG:
+		return true
+	case MaterialBaseUnitMl:
+		return true
+	case MaterialBaseUnitUn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for MaterialInputUnit.
+const (
+	MaterialInputUnitG  MaterialInputUnit = "g"
+	MaterialInputUnitKg MaterialInputUnit = "kg"
+	MaterialInputUnitL  MaterialInputUnit = "l"
+	MaterialInputUnitMl MaterialInputUnit = "ml"
+	MaterialInputUnitUn MaterialInputUnit = "un"
+)
+
+// Valid indicates whether the value is a known member of the MaterialInputUnit enum.
+func (e MaterialInputUnit) Valid() bool {
+	switch e {
+	case MaterialInputUnitG:
+		return true
+	case MaterialInputUnitKg:
+		return true
+	case MaterialInputUnitL:
+		return true
+	case MaterialInputUnitMl:
+		return true
+	case MaterialInputUnitUn:
 		return true
 	default:
 		return false
@@ -90,6 +177,57 @@ func (e ServiceType) Valid() bool {
 	case ProntaEntrega:
 		return true
 	case SobEncomenda:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StockMovementType.
+const (
+	StockMovementTypeAjuste              StockMovementType = "ajuste"
+	StockMovementTypeEntradaCompra       StockMovementType = "entrada_compra"
+	StockMovementTypeEntradaProducao     StockMovementType = "entrada_producao"
+	StockMovementTypeEstornoCancelamento StockMovementType = "estorno_cancelamento"
+	StockMovementTypePerda               StockMovementType = "perda"
+	StockMovementTypeSaidaPedido         StockMovementType = "saida_pedido"
+	StockMovementTypeSaidaProducao       StockMovementType = "saida_producao"
+)
+
+// Valid indicates whether the value is a known member of the StockMovementType enum.
+func (e StockMovementType) Valid() bool {
+	switch e {
+	case StockMovementTypeAjuste:
+		return true
+	case StockMovementTypeEntradaCompra:
+		return true
+	case StockMovementTypeEntradaProducao:
+		return true
+	case StockMovementTypeEstornoCancelamento:
+		return true
+	case StockMovementTypePerda:
+		return true
+	case StockMovementTypeSaidaPedido:
+		return true
+	case StockMovementTypeSaidaProducao:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StockTargetType.
+const (
+	Material       StockTargetType = "material"
+	ProductVariant StockTargetType = "product_variant"
+)
+
+// Valid indicates whether the value is a known member of the StockTargetType enum.
+func (e StockTargetType) Valid() bool {
+	switch e {
+	case Material:
+		return true
+	case ProductVariant:
 		return true
 	default:
 		return false
@@ -141,6 +279,9 @@ func (e UserRole) Valid() bool {
 	}
 }
 
+// AdjustmentDirection Example: in
+type AdjustmentDirection string
+
 // CategoryResponse defines model for CategoryResponse.
 type CategoryResponse struct {
 	// Active Example: true
@@ -173,6 +314,25 @@ type CreateCategoryRequest struct {
 	SortOrder *int    `json:"sort_order,omitempty"`
 }
 
+// CreateMaterialRequest defines model for CreateMaterialRequest.
+type CreateMaterialRequest struct {
+	Active *bool `json:"active,omitempty"`
+
+	// InitialStockMilli Saldo inicial opcional em milésimos da unidade informada (gera movimentação automática)
+	InitialStockMilli *int64 `json:"initial_stock_milli,omitempty"`
+
+	// InitialTotalCostCents Custo total em centavos do saldo inicial opcional
+	InitialTotalCostCents *int64 `json:"initial_total_cost_cents,omitempty"`
+
+	// MinStockMilli Estoque mínimo na escala de milésimos da unidade informada
+	MinStockMilli *int64              `json:"min_stock_milli,omitempty"`
+	Name          string              `json:"name"`
+	SupplierId    *openapi_types.UUID `json:"supplier_id,omitempty"`
+
+	// Unit Example: kg
+	Unit MaterialInputUnit `json:"unit"`
+}
+
 // CreateProductRequest defines model for CreateProductRequest.
 type CreateProductRequest struct {
 	Active          *bool              `json:"active,omitempty"`
@@ -188,6 +348,54 @@ type CreateProductRequest struct {
 	Slug        *string                `json:"slug,omitempty"`
 	SortOrder   *int                   `json:"sort_order,omitempty"`
 	Variants    []CreateVariantRequest `json:"variants"`
+}
+
+// CreateProductionBatchRequest defines model for CreateProductionBatchRequest.
+type CreateProductionBatchRequest struct {
+	Notes            *string            `json:"notes,omitempty"`
+	ProductVariantId openapi_types.UUID `json:"product_variant_id"`
+
+	// QuantityProduced Example: 10
+	QuantityProduced int `json:"quantity_produced"`
+}
+
+// CreateStockMovementRequest Regras condicionais — entrada_compra aceita apenas target_type=material e exige total_cost_cents; ajuste exige adjustment_direction (in ou out); perda é sempre saída.
+type CreateStockMovementRequest struct {
+	// AdjustmentDirection Example: in
+	AdjustmentDirection *AdjustmentDirection `json:"adjustment_direction,omitempty"`
+
+	// MovementType Example: entrada_compra
+	MovementType ManualStockMovementType `json:"movement_type"`
+
+	// Quantity Para material, valor em milésimos da unidade informada; para product_variant, unidades inteiras
+	Quantity int64              `json:"quantity"`
+	Reason   *string            `json:"reason,omitempty"`
+	TargetId openapi_types.UUID `json:"target_id"`
+
+	// TargetType Example: material
+	TargetType StockTargetType `json:"target_type"`
+
+	// TotalCostCents Custo total da compra em centavos (obrigatório em entrada_compra para recalcular custo médio ponderado)
+	TotalCostCents *int64 `json:"total_cost_cents,omitempty"`
+
+	// Unit Example: kg
+	Unit *MaterialInputUnit `json:"unit,omitempty"`
+}
+
+// CreateStockMovementResponse defines model for CreateStockMovementResponse.
+type CreateStockMovementResponse struct {
+	LowStockAlerts []StockAlertItem      `json:"low_stock_alerts"`
+	Movement       StockMovementResponse `json:"movement"`
+}
+
+// CreateSupplierRequest defines model for CreateSupplierRequest.
+type CreateSupplierRequest struct {
+	Active      *bool   `json:"active,omitempty"`
+	ContactName *string `json:"contact_name,omitempty"`
+	Email       *string `json:"email,omitempty"`
+	Name        string  `json:"name"`
+	Notes       *string `json:"notes,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
 }
 
 // CreateUserRequest defines model for CreateUserRequest.
@@ -310,6 +518,57 @@ type LogoutRequest struct {
 	RefreshToken string `json:"refresh_token"`
 }
 
+// ManualStockMovementType Example: entrada_compra
+type ManualStockMovementType string
+
+// MaterialBaseUnit Example: g
+type MaterialBaseUnit string
+
+// MaterialInputUnit Example: kg
+type MaterialInputUnit string
+
+// MaterialResponse defines model for MaterialResponse.
+type MaterialResponse struct {
+	Active bool `json:"active"`
+
+	// AvailableStockMilli Example: 5000000
+	AvailableStockMilli int64 `json:"available_stock_milli"`
+
+	// AvgUnitCostCents Custo médio arredondado em centavos por 1 unidade base
+	//
+	// Example: 9
+	AvgUnitCostCents int64 `json:"avg_unit_cost_cents"`
+
+	// AvgUnitCostMicroCents Custo médio exato em micro-centavos por 1 unidade base (1 centavo = 1.000.000 micro-centavos)
+	//
+	// Example: 9000000
+	AvgUnitCostMicroCents int64 `json:"avg_unit_cost_micro_cents"`
+
+	// BaseUnit Example: g
+	BaseUnit  MaterialBaseUnit `json:"base_unit"`
+	CreatedAt time.Time        `json:"created_at"`
+
+	// CurrentStockMilli Saldo físico em milésimos da unidade base (1000 = 1g / 1ml / 1un)
+	//
+	// Example: 5000000
+	CurrentStockMilli int64              `json:"current_stock_milli"`
+	Id                openapi_types.UUID `json:"id"`
+
+	// LowStock Verdadeiro quando available_stock_milli <= min_stock_milli
+	LowStock bool `json:"low_stock"`
+
+	// MinStockMilli Example: 1000000
+	MinStockMilli int64 `json:"min_stock_milli"`
+
+	// Name Example: Chocolate Belga 70%
+	Name string `json:"name"`
+
+	// ReservedStockMilli Example: 0
+	ReservedStockMilli int64               `json:"reserved_stock_milli"`
+	SupplierId         *openapi_types.UUID `json:"supplier_id,omitempty"`
+	UpdatedAt          time.Time           `json:"updated_at"`
+}
+
 // OpeningHours defines model for OpeningHours.
 type OpeningHours struct {
 	Friday    DaySchedule `json:"friday"`
@@ -327,10 +586,40 @@ type PaginatedCategoriesResponse struct {
 	Meta PaginationMeta     `json:"meta"`
 }
 
+// PaginatedMaterialsResponse defines model for PaginatedMaterialsResponse.
+type PaginatedMaterialsResponse struct {
+	Data []MaterialResponse `json:"data"`
+	Meta PaginationMeta     `json:"meta"`
+}
+
+// PaginatedProductionBatchesResponse defines model for PaginatedProductionBatchesResponse.
+type PaginatedProductionBatchesResponse struct {
+	Data []ProductionBatchResponse `json:"data"`
+	Meta PaginationMeta            `json:"meta"`
+}
+
 // PaginatedProductsResponse defines model for PaginatedProductsResponse.
 type PaginatedProductsResponse struct {
 	Data []ProductResponse `json:"data"`
 	Meta PaginationMeta    `json:"meta"`
+}
+
+// PaginatedRecipesResponse defines model for PaginatedRecipesResponse.
+type PaginatedRecipesResponse struct {
+	Data []RecipeResponse `json:"data"`
+	Meta PaginationMeta   `json:"meta"`
+}
+
+// PaginatedStockMovementsResponse defines model for PaginatedStockMovementsResponse.
+type PaginatedStockMovementsResponse struct {
+	Data []StockMovementResponse `json:"data"`
+	Meta PaginationMeta          `json:"meta"`
+}
+
+// PaginatedSuppliersResponse defines model for PaginatedSuppliersResponse.
+type PaginatedSuppliersResponse struct {
+	Data []SupplierResponse `json:"data"`
+	Meta PaginationMeta     `json:"meta"`
 }
 
 // PaginatedUsersResponse defines model for PaginatedUsersResponse.
@@ -348,7 +637,7 @@ type PaginationMeta struct {
 	PageSize int `json:"page_size"`
 
 	// TotalItems Example: 42
-	TotalItems int `json:"total_items"`
+	TotalItems int64 `json:"total_items"`
 
 	// TotalPages Example: 3
 	TotalPages int `json:"total_pages"`
@@ -429,6 +718,22 @@ type ProductVariantResponse struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// ProductionBatchResponse defines model for ProductionBatchResponse.
+type ProductionBatchResponse struct {
+	CreatedAt              time.Time          `json:"created_at"`
+	Id                     openapi_types.UUID `json:"id"`
+	LowStockAlerts         []StockAlertItem   `json:"low_stock_alerts"`
+	Notes                  string             `json:"notes"`
+	ProducedBy             openapi_types.UUID `json:"produced_by"`
+	ProducedByName         string             `json:"produced_by_name"`
+	ProductId              openapi_types.UUID `json:"product_id"`
+	ProductName            string             `json:"product_name"`
+	ProductVariantId       openapi_types.UUID `json:"product_variant_id"`
+	QuantityProduced       int                `json:"quantity_produced"`
+	TotalMaterialCostCents int64              `json:"total_material_cost_cents"`
+	VariantName            string             `json:"variant_name"`
+}
+
 // PublicMenuCategory defines model for PublicMenuCategory.
 type PublicMenuCategory struct {
 	Id        openapi_types.UUID      `json:"id"`
@@ -492,6 +797,54 @@ type PublicVariantResponse struct {
 	SortOrder      int                `json:"sort_order"`
 }
 
+// RecipeItemInput defines model for RecipeItemInput.
+type RecipeItemInput struct {
+	MaterialId openapi_types.UUID `json:"material_id"`
+
+	// QuantityMilli Quantidade necessária para 1 rendimento base, em milésimos da unidade informada (ou unidade base do material)
+	QuantityMilli int64 `json:"quantity_milli"`
+	SortOrder     *int  `json:"sort_order,omitempty"`
+
+	// Unit Example: kg
+	Unit *MaterialInputUnit `json:"unit,omitempty"`
+}
+
+// RecipeItemResponse defines model for RecipeItemResponse.
+type RecipeItemResponse struct {
+	AvgUnitCostMicroCents int64 `json:"avg_unit_cost_micro_cents"`
+
+	// BaseUnit Example: g
+	BaseUnit      MaterialBaseUnit   `json:"base_unit"`
+	Id            openapi_types.UUID `json:"id"`
+	ItemCostCents int64              `json:"item_cost_cents"`
+	MaterialId    openapi_types.UUID `json:"material_id"`
+	MaterialName  string             `json:"material_name"`
+	QuantityMilli int64              `json:"quantity_milli"`
+	SortOrder     int                `json:"sort_order"`
+}
+
+// RecipeResponse defines model for RecipeResponse.
+type RecipeResponse struct {
+	BatchCostCents int64     `json:"batch_cost_cents"`
+	CreatedAt      time.Time `json:"created_at"`
+
+	// EstimatedMarginBps Margem bruta estimada em basis points (ex. 4500 = 45.00%)
+	EstimatedMarginBps   int64                `json:"estimated_margin_bps"`
+	EstimatedMarginCents int64                `json:"estimated_margin_cents"`
+	Id                   openapi_types.UUID   `json:"id"`
+	Items                []RecipeItemResponse `json:"items"`
+	Notes                string               `json:"notes"`
+	ProductId            openapi_types.UUID   `json:"product_id"`
+	ProductName          string               `json:"product_name"`
+	ProductVariantId     openapi_types.UUID   `json:"product_variant_id"`
+	SuggestedPriceCents  *int64               `json:"suggested_price_cents,omitempty"`
+	UnitCostCents        int64                `json:"unit_cost_cents"`
+	UpdatedAt            time.Time            `json:"updated_at"`
+	VariantName          string               `json:"variant_name"`
+	VariantPriceCents    int64                `json:"variant_price_cents"`
+	YieldUnits           int                  `json:"yield_units"`
+}
+
 // RefreshTokenRequest defines model for RefreshTokenRequest.
 type RefreshTokenRequest struct {
 	// RefreshToken Example: rt_0193309a-9e84-7654-8fe4-99dc0f612345...
@@ -515,6 +868,61 @@ type RefreshTokenResponse struct {
 
 // ServiceType Example: pronta_entrega
 type ServiceType string
+
+// StockAlertItem defines model for StockAlertItem.
+type StockAlertItem struct {
+	// Available Saldo disponível (milli para material, inteiro para variante)
+	Available int64 `json:"available"`
+
+	// MinStock Estoque mínimo (milli para material, inteiro para variante)
+	MinStock int64              `json:"min_stock"`
+	Name     string             `json:"name"`
+	TargetId openapi_types.UUID `json:"target_id"`
+
+	// TargetType Example: material
+	TargetType StockTargetType `json:"target_type"`
+
+	// Unit Unidade base para material (g, ml, un) ou 'un' para variante
+	Unit string `json:"unit"`
+}
+
+// StockAlertsResponse defines model for StockAlertsResponse.
+type StockAlertsResponse struct {
+	Materials []StockAlertItem `json:"materials"`
+	Variants  []StockAlertItem `json:"variants"`
+}
+
+// StockMovementResponse defines model for StockMovementResponse.
+type StockMovementResponse struct {
+	BalanceAfter int64     `json:"balance_after"`
+	CreatedAt    time.Time `json:"created_at"`
+
+	// CreatedBy ID do funcionário autor da movimentação (nulo para movimentações automáticas do sistema/webhook)
+	CreatedBy *openapi_types.UUID `json:"created_by"`
+
+	// CreatedByName Nome do funcionário autor ou 'Sistema' para movimentações automáticas
+	CreatedByName string             `json:"created_by_name"`
+	Id            openapi_types.UUID `json:"id"`
+
+	// MovementType Example: entrada_compra
+	MovementType      StockMovementType   `json:"movement_type"`
+	OrderId           *openapi_types.UUID `json:"order_id,omitempty"`
+	ProductionBatchId *openapi_types.UUID `json:"production_batch_id,omitempty"`
+	QuantityDelta     int64               `json:"quantity_delta"`
+	Reason            string              `json:"reason"`
+	TargetId          openapi_types.UUID  `json:"target_id"`
+
+	// TargetType Example: material
+	TargetType     StockTargetType `json:"target_type"`
+	TotalCostCents *int64          `json:"total_cost_cents,omitempty"`
+	UnitCostCents  *int64          `json:"unit_cost_cents,omitempty"`
+}
+
+// StockMovementType Example: entrada_compra
+type StockMovementType string
+
+// StockTargetType Example: material
+type StockTargetType string
 
 // StoreManualStatus Example: auto
 type StoreManualStatus string
@@ -554,12 +962,51 @@ type StoreSettingsResponse struct {
 	Whatsapp string `json:"whatsapp"`
 }
 
+// SupplierResponse defines model for SupplierResponse.
+type SupplierResponse struct {
+	Active bool `json:"active"`
+
+	// ContactName Example: Roberto
+	ContactName string    `json:"contact_name"`
+	CreatedAt   time.Time `json:"created_at"`
+
+	// Email Example: vendas@cacausul.com.br
+	Email string             `json:"email"`
+	Id    openapi_types.UUID `json:"id"`
+
+	// Name Example: Distribuidora Cacau Sul
+	Name  string `json:"name"`
+	Notes string `json:"notes"`
+
+	// Phone Example: (11) 99999-0000
+	Phone     string    `json:"phone"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
 // UpdateCategoryRequest defines model for UpdateCategoryRequest.
 type UpdateCategoryRequest struct {
 	Active    *bool   `json:"active,omitempty"`
 	Name      *string `json:"name,omitempty"`
 	Slug      *string `json:"slug,omitempty"`
 	SortOrder *int    `json:"sort_order,omitempty"`
+}
+
+// UpdateMaterialRequest Atualização parcial de insumo. A unidade base (base_unit) é imutável após a criação; supplier_id e clear_supplier são mutuamente exclusivos.
+type UpdateMaterialRequest struct {
+	Active *bool `json:"active,omitempty"`
+
+	// ClearSupplier Quando true, remove o vínculo com o fornecedor atual (não pode ser enviado junto com supplier_id)
+	ClearSupplier *bool `json:"clear_supplier,omitempty"`
+
+	// MinStockMilli Novo estoque mínimo na escala de milésimos da unidade informada em unit (ou na base_unit do insumo)
+	MinStockMilli *int64  `json:"min_stock_milli,omitempty"`
+	Name          *string `json:"name,omitempty"`
+
+	// SupplierId Novo fornecedor padrão (mutuamente exclusivo com clear_supplier=true)
+	SupplierId *openapi_types.UUID `json:"supplier_id,omitempty"`
+
+	// Unit Example: kg
+	Unit *MaterialInputUnit `json:"unit,omitempty"`
 }
 
 // UpdateProductRequest defines model for UpdateProductRequest.
@@ -596,6 +1043,16 @@ type UpdateStoreSettingsRequest struct {
 	Whatsapp                 *string            `json:"whatsapp,omitempty"`
 }
 
+// UpdateSupplierRequest defines model for UpdateSupplierRequest.
+type UpdateSupplierRequest struct {
+	Active      *bool   `json:"active,omitempty"`
+	ContactName *string `json:"contact_name,omitempty"`
+	Email       *string `json:"email,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	Notes       *string `json:"notes,omitempty"`
+	Phone       *string `json:"phone,omitempty"`
+}
+
 // UpdateUserRequest defines model for UpdateUserRequest.
 type UpdateUserRequest struct {
 	// Active Example: true
@@ -619,6 +1076,17 @@ type UpdateVariantRequest struct {
 	PriceCents *int64  `json:"price_cents,omitempty"`
 	Sku        *string `json:"sku,omitempty"`
 	SortOrder  *int    `json:"sort_order,omitempty"`
+}
+
+// UpsertRecipeRequest defines model for UpsertRecipeRequest.
+type UpsertRecipeRequest struct {
+	Items []RecipeItemInput `json:"items"`
+	Notes *string           `json:"notes,omitempty"`
+
+	// YieldUnits Quantidade de unidades da variante produzidas por 1 lote completo da receita
+	//
+	// Example: 5
+	YieldUnits int `json:"yield_units"`
 }
 
 // UserResponse defines model for UserResponse.
@@ -657,6 +1125,23 @@ type AdminListCategoriesParams struct {
 	Active *bool `form:"active,omitempty" json:"active,omitempty"`
 }
 
+// AdminListMaterialsParams defines parameters for AdminListMaterials.
+type AdminListMaterialsParams struct {
+	Page         *int                `form:"page,omitempty" json:"page,omitempty"`
+	PageSize     *int                `form:"page_size,omitempty" json:"page_size,omitempty"`
+	Active       *bool               `form:"active,omitempty" json:"active,omitempty"`
+	SupplierId   *openapi_types.UUID `form:"supplier_id,omitempty" json:"supplier_id,omitempty"`
+	LowStockOnly *bool               `form:"low_stock_only,omitempty" json:"low_stock_only,omitempty"`
+	Search       *string             `form:"search,omitempty" json:"search,omitempty"`
+}
+
+// AdminListProductionBatchesParams defines parameters for AdminListProductionBatches.
+type AdminListProductionBatchesParams struct {
+	Page             *int                `form:"page,omitempty" json:"page,omitempty"`
+	PageSize         *int                `form:"page_size,omitempty" json:"page_size,omitempty"`
+	ProductVariantId *openapi_types.UUID `form:"product_variant_id,omitempty" json:"product_variant_id,omitempty"`
+}
+
 // AdminListProductsParams defines parameters for AdminListProducts.
 type AdminListProductsParams struct {
 	Page            *int                `form:"page,omitempty" json:"page,omitempty"`
@@ -672,6 +1157,38 @@ type AdminListProductsParams struct {
 type AdminUploadProductImageMultipartBody struct {
 	// File Imagem JPEG, PNG ou WebP até o limite configurado
 	File openapi_types.File `json:"file"`
+}
+
+// AdminListRecipesParams defines parameters for AdminListRecipes.
+type AdminListRecipesParams struct {
+	Page     *int `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int `form:"page_size,omitempty" json:"page_size,omitempty"`
+
+	// TargetMarginBps Margem bruta alvo em basis points (ex. 5000 = 50%) para simulação de preço sugerido
+	TargetMarginBps *int `form:"target_margin_bps,omitempty" json:"target_margin_bps,omitempty"`
+}
+
+// AdminGetRecipeParams defines parameters for AdminGetRecipe.
+type AdminGetRecipeParams struct {
+	// TargetMarginBps Margem bruta alvo em basis points (ex. 5000 = 50%) para simulação de preço sugerido
+	TargetMarginBps *int `form:"target_margin_bps,omitempty" json:"target_margin_bps,omitempty"`
+}
+
+// AdminListStockMovementsParams defines parameters for AdminListStockMovements.
+type AdminListStockMovementsParams struct {
+	Page         *int                `form:"page,omitempty" json:"page,omitempty"`
+	PageSize     *int                `form:"page_size,omitempty" json:"page_size,omitempty"`
+	TargetType   *StockTargetType    `form:"target_type,omitempty" json:"target_type,omitempty"`
+	TargetId     *openapi_types.UUID `form:"target_id,omitempty" json:"target_id,omitempty"`
+	MovementType *StockMovementType  `form:"movement_type,omitempty" json:"movement_type,omitempty"`
+}
+
+// AdminListSuppliersParams defines parameters for AdminListSuppliers.
+type AdminListSuppliersParams struct {
+	Page     *int    `form:"page,omitempty" json:"page,omitempty"`
+	PageSize *int    `form:"page_size,omitempty" json:"page_size,omitempty"`
+	Active   *bool   `form:"active,omitempty" json:"active,omitempty"`
+	Search   *string `form:"search,omitempty" json:"search,omitempty"`
 }
 
 // AdminListUsersParams defines parameters for AdminListUsers.
@@ -716,6 +1233,15 @@ type AdminCreateCategoryJSONRequestBody = CreateCategoryRequest
 // AdminUpdateCategoryJSONRequestBody defines body for AdminUpdateCategory for application/json ContentType.
 type AdminUpdateCategoryJSONRequestBody = UpdateCategoryRequest
 
+// AdminCreateMaterialJSONRequestBody defines body for AdminCreateMaterial for application/json ContentType.
+type AdminCreateMaterialJSONRequestBody = CreateMaterialRequest
+
+// AdminUpdateMaterialJSONRequestBody defines body for AdminUpdateMaterial for application/json ContentType.
+type AdminUpdateMaterialJSONRequestBody = UpdateMaterialRequest
+
+// AdminCreateProductionBatchJSONRequestBody defines body for AdminCreateProductionBatch for application/json ContentType.
+type AdminCreateProductionBatchJSONRequestBody = CreateProductionBatchRequest
+
 // AdminCreateProductJSONRequestBody defines body for AdminCreateProduct for application/json ContentType.
 type AdminCreateProductJSONRequestBody = CreateProductRequest
 
@@ -731,8 +1257,20 @@ type AdminCreateProductVariantJSONRequestBody = CreateVariantRequest
 // AdminUpdateProductVariantJSONRequestBody defines body for AdminUpdateProductVariant for application/json ContentType.
 type AdminUpdateProductVariantJSONRequestBody = UpdateVariantRequest
 
+// AdminUpsertRecipeJSONRequestBody defines body for AdminUpsertRecipe for application/json ContentType.
+type AdminUpsertRecipeJSONRequestBody = UpsertRecipeRequest
+
 // AdminUpdateSettingsJSONRequestBody defines body for AdminUpdateSettings for application/json ContentType.
 type AdminUpdateSettingsJSONRequestBody = UpdateStoreSettingsRequest
+
+// AdminCreateStockMovementJSONRequestBody defines body for AdminCreateStockMovement for application/json ContentType.
+type AdminCreateStockMovementJSONRequestBody = CreateStockMovementRequest
+
+// AdminCreateSupplierJSONRequestBody defines body for AdminCreateSupplier for application/json ContentType.
+type AdminCreateSupplierJSONRequestBody = CreateSupplierRequest
+
+// AdminUpdateSupplierJSONRequestBody defines body for AdminUpdateSupplier for application/json ContentType.
+type AdminUpdateSupplierJSONRequestBody = UpdateSupplierRequest
 
 // AdminCreateUserJSONRequestBody defines body for AdminCreateUser for application/json ContentType.
 type AdminCreateUserJSONRequestBody = CreateUserRequest
@@ -769,6 +1307,30 @@ type ServerInterface interface {
 	// AdminUpdateCategory Atualiza dados de categoria
 	// (PATCH /api/v1/admin/categories/{id})
 	AdminUpdateCategory(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminListMaterials Lista materiais (insumos) paginados com filtros e status de estoque
+	// (GET /api/v1/admin/materials)
+	AdminListMaterials(w http.ResponseWriter, r *http.Request, params AdminListMaterialsParams)
+	// AdminCreateMaterial Cadastra um novo material (insumo) em unidade base (g, ml ou un)
+	// (POST /api/v1/admin/materials)
+	AdminCreateMaterial(w http.ResponseWriter, r *http.Request)
+	// AdminDeleteMaterial Remove um material sem receitas ou movimentações vinculadas
+	// (DELETE /api/v1/admin/materials/{id})
+	AdminDeleteMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminGetMaterial Busca detalhes de um material por ID
+	// (GET /api/v1/admin/materials/{id})
+	AdminGetMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminUpdateMaterial Atualiza dados cadastrais e estoque mínimo de um material
+	// (PATCH /api/v1/admin/materials/{id})
+	AdminUpdateMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminListProductionBatches Lista lotes de produção registrados (mais recentes primeiro)
+	// (GET /api/v1/admin/production/batches)
+	AdminListProductionBatches(w http.ResponseWriter, r *http.Request, params AdminListProductionBatchesParams)
+	// AdminCreateProductionBatch Registra um lote de produção (baixa insumos da receita e incrementa estoque da variante pronta-entrega)
+	// (POST /api/v1/admin/production/batches)
+	AdminCreateProductionBatch(w http.ResponseWriter, r *http.Request)
+	// AdminGetProductionBatch Busca detalhes de um lote de produção por ID
+	// (GET /api/v1/admin/production/batches/{id})
+	AdminGetProductionBatch(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// AdminListProducts Lista produtos cadastrados com suas variantes e filtros
 	// (GET /api/v1/admin/products)
 	AdminListProducts(w http.ResponseWriter, r *http.Request, params AdminListProductsParams)
@@ -796,12 +1358,48 @@ type ServerInterface interface {
 	// AdminUpdateProductVariant Atualiza dados, preço ou estoque mínimo de uma variante
 	// (PATCH /api/v1/admin/products/{id}/variants/{variant_id})
 	AdminUpdateProductVariant(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, variantId openapi_types.UUID)
+	// AdminListRecipes Lista fichas técnicas cadastradas com cálculo de custo e margem
+	// (GET /api/v1/admin/recipes)
+	AdminListRecipes(w http.ResponseWriter, r *http.Request, params AdminListRecipesParams)
+	// AdminDeleteRecipe Remove a ficha técnica de uma variante
+	// (DELETE /api/v1/admin/recipes/{variant_id})
+	AdminDeleteRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID)
+	// AdminGetRecipe Consulta a ficha técnica de uma variante com custo unitário e simulação de margem
+	// (GET /api/v1/admin/recipes/{variant_id})
+	AdminGetRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID, params AdminGetRecipeParams)
+	// AdminUpsertRecipe Cria ou substitui completamente a ficha técnica de uma variante
+	// (PUT /api/v1/admin/recipes/{variant_id})
+	AdminUpsertRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID)
 	// AdminGetSettings Retorna configurações atuais da loja
 	// (GET /api/v1/admin/settings)
 	AdminGetSettings(w http.ResponseWriter, r *http.Request)
 	// AdminUpdateSettings Atualiza configurações da loja
 	// (PATCH /api/v1/admin/settings)
 	AdminUpdateSettings(w http.ResponseWriter, r *http.Request)
+	// AdminListStockAlerts Lista insumos e variantes ativas com saldo disponível menor ou igual ao estoque mínimo
+	// (GET /api/v1/admin/stock/alerts)
+	AdminListStockAlerts(w http.ResponseWriter, r *http.Request)
+	// AdminListStockMovements Lista movimentações de estoque de materiais e variantes
+	// (GET /api/v1/admin/stock/movements)
+	AdminListStockMovements(w http.ResponseWriter, r *http.Request, params AdminListStockMovementsParams)
+	// AdminCreateStockMovement Registra movimentação manual de estoque (entrada_compra, ajuste ou perda)
+	// (POST /api/v1/admin/stock/movements)
+	AdminCreateStockMovement(w http.ResponseWriter, r *http.Request)
+	// AdminListSuppliers Lista fornecedores paginados com filtros opcionais
+	// (GET /api/v1/admin/suppliers)
+	AdminListSuppliers(w http.ResponseWriter, r *http.Request, params AdminListSuppliersParams)
+	// AdminCreateSupplier Cadastra um novo fornecedor
+	// (POST /api/v1/admin/suppliers)
+	AdminCreateSupplier(w http.ResponseWriter, r *http.Request)
+	// AdminDeleteSupplier Remove um fornecedor sem insumos vinculados
+	// (DELETE /api/v1/admin/suppliers/{id})
+	AdminDeleteSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminGetSupplier Busca um fornecedor por ID
+	// (GET /api/v1/admin/suppliers/{id})
+	AdminGetSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
+	// AdminUpdateSupplier Atualiza dados de um fornecedor
+	// (PATCH /api/v1/admin/suppliers/{id})
+	AdminUpdateSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID)
 	// AdminListUsers Lista funcionários cadastrados com paginação
 	// (GET /api/v1/admin/users)
 	AdminListUsers(w http.ResponseWriter, r *http.Request, params AdminListUsersParams)
@@ -886,6 +1484,54 @@ func (_ Unimplemented) AdminUpdateCategory(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// AdminListMaterials Lista materiais (insumos) paginados com filtros e status de estoque
+// (GET /api/v1/admin/materials)
+func (_ Unimplemented) AdminListMaterials(w http.ResponseWriter, r *http.Request, params AdminListMaterialsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminCreateMaterial Cadastra um novo material (insumo) em unidade base (g, ml ou un)
+// (POST /api/v1/admin/materials)
+func (_ Unimplemented) AdminCreateMaterial(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminDeleteMaterial Remove um material sem receitas ou movimentações vinculadas
+// (DELETE /api/v1/admin/materials/{id})
+func (_ Unimplemented) AdminDeleteMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminGetMaterial Busca detalhes de um material por ID
+// (GET /api/v1/admin/materials/{id})
+func (_ Unimplemented) AdminGetMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminUpdateMaterial Atualiza dados cadastrais e estoque mínimo de um material
+// (PATCH /api/v1/admin/materials/{id})
+func (_ Unimplemented) AdminUpdateMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListProductionBatches Lista lotes de produção registrados (mais recentes primeiro)
+// (GET /api/v1/admin/production/batches)
+func (_ Unimplemented) AdminListProductionBatches(w http.ResponseWriter, r *http.Request, params AdminListProductionBatchesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminCreateProductionBatch Registra um lote de produção (baixa insumos da receita e incrementa estoque da variante pronta-entrega)
+// (POST /api/v1/admin/production/batches)
+func (_ Unimplemented) AdminCreateProductionBatch(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminGetProductionBatch Busca detalhes de um lote de produção por ID
+// (GET /api/v1/admin/production/batches/{id})
+func (_ Unimplemented) AdminGetProductionBatch(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // AdminListProducts Lista produtos cadastrados com suas variantes e filtros
 // (GET /api/v1/admin/products)
 func (_ Unimplemented) AdminListProducts(w http.ResponseWriter, r *http.Request, params AdminListProductsParams) {
@@ -940,6 +1586,30 @@ func (_ Unimplemented) AdminUpdateProductVariant(w http.ResponseWriter, r *http.
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
+// AdminListRecipes Lista fichas técnicas cadastradas com cálculo de custo e margem
+// (GET /api/v1/admin/recipes)
+func (_ Unimplemented) AdminListRecipes(w http.ResponseWriter, r *http.Request, params AdminListRecipesParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminDeleteRecipe Remove a ficha técnica de uma variante
+// (DELETE /api/v1/admin/recipes/{variant_id})
+func (_ Unimplemented) AdminDeleteRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminGetRecipe Consulta a ficha técnica de uma variante com custo unitário e simulação de margem
+// (GET /api/v1/admin/recipes/{variant_id})
+func (_ Unimplemented) AdminGetRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID, params AdminGetRecipeParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminUpsertRecipe Cria ou substitui completamente a ficha técnica de uma variante
+// (PUT /api/v1/admin/recipes/{variant_id})
+func (_ Unimplemented) AdminUpsertRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
 // AdminGetSettings Retorna configurações atuais da loja
 // (GET /api/v1/admin/settings)
 func (_ Unimplemented) AdminGetSettings(w http.ResponseWriter, r *http.Request) {
@@ -949,6 +1619,54 @@ func (_ Unimplemented) AdminGetSettings(w http.ResponseWriter, r *http.Request) 
 // AdminUpdateSettings Atualiza configurações da loja
 // (PATCH /api/v1/admin/settings)
 func (_ Unimplemented) AdminUpdateSettings(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListStockAlerts Lista insumos e variantes ativas com saldo disponível menor ou igual ao estoque mínimo
+// (GET /api/v1/admin/stock/alerts)
+func (_ Unimplemented) AdminListStockAlerts(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListStockMovements Lista movimentações de estoque de materiais e variantes
+// (GET /api/v1/admin/stock/movements)
+func (_ Unimplemented) AdminListStockMovements(w http.ResponseWriter, r *http.Request, params AdminListStockMovementsParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminCreateStockMovement Registra movimentação manual de estoque (entrada_compra, ajuste ou perda)
+// (POST /api/v1/admin/stock/movements)
+func (_ Unimplemented) AdminCreateStockMovement(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminListSuppliers Lista fornecedores paginados com filtros opcionais
+// (GET /api/v1/admin/suppliers)
+func (_ Unimplemented) AdminListSuppliers(w http.ResponseWriter, r *http.Request, params AdminListSuppliersParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminCreateSupplier Cadastra um novo fornecedor
+// (POST /api/v1/admin/suppliers)
+func (_ Unimplemented) AdminCreateSupplier(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminDeleteSupplier Remove um fornecedor sem insumos vinculados
+// (DELETE /api/v1/admin/suppliers/{id})
+func (_ Unimplemented) AdminDeleteSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminGetSupplier Busca um fornecedor por ID
+// (GET /api/v1/admin/suppliers/{id})
+func (_ Unimplemented) AdminGetSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// AdminUpdateSupplier Atualiza dados de um fornecedor
+// (PATCH /api/v1/admin/suppliers/{id})
+func (_ Unimplemented) AdminUpdateSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -1207,6 +1925,295 @@ func (siw *ServerInterfaceWrapper) AdminUpdateCategory(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminUpdateCategory(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListMaterials operation middleware
+func (siw *ServerInterfaceWrapper) AdminListMaterials(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListMaterialsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_size", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_size", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "supplier_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "supplier_id", r.URL.Query(), &params.SupplierId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "supplier_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "supplier_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "low_stock_only" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "low_stock_only", r.URL.Query(), &params.LowStockOnly, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "low_stock_only"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "low_stock_only", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListMaterials(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateMaterial operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateMaterial(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateMaterial(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteMaterial operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteMaterial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteMaterial(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetMaterial operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetMaterial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetMaterial(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateMaterial operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateMaterial(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateMaterial(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListProductionBatches operation middleware
+func (siw *ServerInterfaceWrapper) AdminListProductionBatches(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListProductionBatchesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_size", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_size", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "product_variant_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "product_variant_id", r.URL.Query(), &params.ProductVariantId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "product_variant_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "product_variant_id", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListProductionBatches(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateProductionBatch operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateProductionBatch(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateProductionBatch(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetProductionBatch operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetProductionBatch(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetProductionBatch(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1541,6 +2548,159 @@ func (siw *ServerInterfaceWrapper) AdminUpdateProductVariant(w http.ResponseWrit
 	handler.ServeHTTP(w, r)
 }
 
+// AdminListRecipes operation middleware
+func (siw *ServerInterfaceWrapper) AdminListRecipes(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListRecipesParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_size", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_size", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target_margin_bps" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target_margin_bps", r.URL.Query(), &params.TargetMarginBps, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_margin_bps"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_margin_bps", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListRecipes(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteRecipe operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "variant_id" -------------
+	var variantId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "variant_id", chi.URLParam(r, "variant_id"), &variantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "variant_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteRecipe(w, r, variantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetRecipe operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "variant_id" -------------
+	var variantId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "variant_id", chi.URLParam(r, "variant_id"), &variantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "variant_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminGetRecipeParams
+
+	// ------------- Optional query parameter "target_margin_bps" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target_margin_bps", r.URL.Query(), &params.TargetMarginBps, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_margin_bps"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_margin_bps", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetRecipe(w, r, variantId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpsertRecipe operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpsertRecipe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "variant_id" -------------
+	var variantId openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "variant_id", chi.URLParam(r, "variant_id"), &variantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "variant_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpsertRecipe(w, r, variantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // AdminGetSettings operation middleware
 func (siw *ServerInterfaceWrapper) AdminGetSettings(w http.ResponseWriter, r *http.Request) {
 
@@ -1560,6 +2720,283 @@ func (siw *ServerInterfaceWrapper) AdminUpdateSettings(w http.ResponseWriter, r 
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.AdminUpdateSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListStockAlerts operation middleware
+func (siw *ServerInterfaceWrapper) AdminListStockAlerts(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListStockAlerts(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListStockMovements operation middleware
+func (siw *ServerInterfaceWrapper) AdminListStockMovements(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListStockMovementsParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_size", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_size", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target_type", r.URL.Query(), &params.TargetType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_type", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "target_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "target_id", r.URL.Query(), &params.TargetId, runtime.BindQueryParameterOptions{Type: "string", Format: "uuid"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "target_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "target_id", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "movement_type" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "movement_type", r.URL.Query(), &params.MovementType, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "movement_type"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "movement_type", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListStockMovements(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateStockMovement operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateStockMovement(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateStockMovement(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminListSuppliers operation middleware
+func (siw *ServerInterfaceWrapper) AdminListSuppliers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AdminListSuppliersParams
+
+	// ------------- Optional query parameter "page" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page", r.URL.Query(), &params.Page, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "page_size" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "page_size", r.URL.Query(), &params.PageSize, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "page_size"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "page_size", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "active" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "active", r.URL.Query(), &params.Active, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "active"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "active", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "search" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "search", r.URL.Query(), &params.Search, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "search"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "search", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminListSuppliers(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminCreateSupplier operation middleware
+func (siw *ServerInterfaceWrapper) AdminCreateSupplier(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminCreateSupplier(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminDeleteSupplier operation middleware
+func (siw *ServerInterfaceWrapper) AdminDeleteSupplier(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminDeleteSupplier(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminGetSupplier operation middleware
+func (siw *ServerInterfaceWrapper) AdminGetSupplier(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminGetSupplier(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AdminUpdateSupplier operation middleware
+func (siw *ServerInterfaceWrapper) AdminUpdateSupplier(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AdminUpdateSupplier(w, r, id)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -2017,6 +3454,66 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	r.Group(func(r chi.Router) {
 		r.Patch(options.BaseURL+"/api/v1/admin/products/{id}/variants/{variant_id}", wrapper.AdminUpdateProductVariant)
 	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/suppliers", wrapper.AdminListSuppliers)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/suppliers", wrapper.AdminCreateSupplier)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/admin/suppliers/{id}", wrapper.AdminDeleteSupplier)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/suppliers/{id}", wrapper.AdminGetSupplier)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/admin/suppliers/{id}", wrapper.AdminUpdateSupplier)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/materials", wrapper.AdminListMaterials)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/materials", wrapper.AdminCreateMaterial)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/admin/materials/{id}", wrapper.AdminDeleteMaterial)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/materials/{id}", wrapper.AdminGetMaterial)
+	})
+	r.Group(func(r chi.Router) {
+		r.Patch(options.BaseURL+"/api/v1/admin/materials/{id}", wrapper.AdminUpdateMaterial)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/recipes", wrapper.AdminListRecipes)
+	})
+	r.Group(func(r chi.Router) {
+		r.Delete(options.BaseURL+"/api/v1/admin/recipes/{variant_id}", wrapper.AdminDeleteRecipe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/recipes/{variant_id}", wrapper.AdminGetRecipe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Put(options.BaseURL+"/api/v1/admin/recipes/{variant_id}", wrapper.AdminUpsertRecipe)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/production/batches", wrapper.AdminListProductionBatches)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/production/batches", wrapper.AdminCreateProductionBatch)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/production/batches/{id}", wrapper.AdminGetProductionBatch)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/stock/movements", wrapper.AdminListStockMovements)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/admin/stock/movements", wrapper.AdminCreateStockMovement)
+	})
+	r.Group(func(r chi.Router) {
+		r.Get(options.BaseURL+"/api/v1/admin/stock/alerts", wrapper.AdminListStockAlerts)
+	})
 
 	return r
 }
@@ -2111,6 +3608,20 @@ func (response AdminLogout401JSONResponse) VisitAdminLogoutResponse(w http.Respo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminLogout403JSONResponse ErrorResponse
+
+func (response AdminLogout403JSONResponse) VisitAdminLogoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2218,6 +3729,20 @@ func (response AdminListCategories200JSONResponse) VisitAdminListCategoriesRespo
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListCategories400JSONResponse ErrorResponse
+
+func (response AdminListCategories400JSONResponse) VisitAdminListCategoriesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -2557,6 +4082,611 @@ func (response AdminUpdateCategory409JSONResponse) VisitAdminUpdateCategoryRespo
 	return err
 }
 
+type AdminListMaterialsRequestObject struct {
+	Params AdminListMaterialsParams
+}
+
+type AdminListMaterialsResponseObject interface {
+	VisitAdminListMaterialsResponse(w http.ResponseWriter) error
+}
+
+type AdminListMaterials200JSONResponse PaginatedMaterialsResponse
+
+func (response AdminListMaterials200JSONResponse) VisitAdminListMaterialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListMaterials400JSONResponse ErrorResponse
+
+func (response AdminListMaterials400JSONResponse) VisitAdminListMaterialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListMaterials401JSONResponse ErrorResponse
+
+func (response AdminListMaterials401JSONResponse) VisitAdminListMaterialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListMaterials403JSONResponse ErrorResponse
+
+func (response AdminListMaterials403JSONResponse) VisitAdminListMaterialsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateMaterialRequestObject struct {
+	Body *AdminCreateMaterialJSONRequestBody
+}
+
+type AdminCreateMaterialResponseObject interface {
+	VisitAdminCreateMaterialResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateMaterial201JSONResponse MaterialResponse
+
+func (response AdminCreateMaterial201JSONResponse) VisitAdminCreateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateMaterial400JSONResponse ErrorResponse
+
+func (response AdminCreateMaterial400JSONResponse) VisitAdminCreateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateMaterial401JSONResponse ErrorResponse
+
+func (response AdminCreateMaterial401JSONResponse) VisitAdminCreateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateMaterial403JSONResponse ErrorResponse
+
+func (response AdminCreateMaterial403JSONResponse) VisitAdminCreateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateMaterial404JSONResponse ErrorResponse
+
+func (response AdminCreateMaterial404JSONResponse) VisitAdminCreateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateMaterial409JSONResponse ErrorResponse
+
+func (response AdminCreateMaterial409JSONResponse) VisitAdminCreateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteMaterialRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AdminDeleteMaterialResponseObject interface {
+	VisitAdminDeleteMaterialResponse(w http.ResponseWriter) error
+}
+
+type AdminDeleteMaterial204Response struct {
+}
+
+func (response AdminDeleteMaterial204Response) VisitAdminDeleteMaterialResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminDeleteMaterial401JSONResponse ErrorResponse
+
+func (response AdminDeleteMaterial401JSONResponse) VisitAdminDeleteMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteMaterial403JSONResponse ErrorResponse
+
+func (response AdminDeleteMaterial403JSONResponse) VisitAdminDeleteMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteMaterial404JSONResponse ErrorResponse
+
+func (response AdminDeleteMaterial404JSONResponse) VisitAdminDeleteMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteMaterial409JSONResponse ErrorResponse
+
+func (response AdminDeleteMaterial409JSONResponse) VisitAdminDeleteMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetMaterialRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AdminGetMaterialResponseObject interface {
+	VisitAdminGetMaterialResponse(w http.ResponseWriter) error
+}
+
+type AdminGetMaterial200JSONResponse MaterialResponse
+
+func (response AdminGetMaterial200JSONResponse) VisitAdminGetMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetMaterial401JSONResponse ErrorResponse
+
+func (response AdminGetMaterial401JSONResponse) VisitAdminGetMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetMaterial403JSONResponse ErrorResponse
+
+func (response AdminGetMaterial403JSONResponse) VisitAdminGetMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetMaterial404JSONResponse ErrorResponse
+
+func (response AdminGetMaterial404JSONResponse) VisitAdminGetMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateMaterialRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *AdminUpdateMaterialJSONRequestBody
+}
+
+type AdminUpdateMaterialResponseObject interface {
+	VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error
+}
+
+type AdminUpdateMaterial200JSONResponse MaterialResponse
+
+func (response AdminUpdateMaterial200JSONResponse) VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateMaterial400JSONResponse ErrorResponse
+
+func (response AdminUpdateMaterial400JSONResponse) VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateMaterial401JSONResponse ErrorResponse
+
+func (response AdminUpdateMaterial401JSONResponse) VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateMaterial403JSONResponse ErrorResponse
+
+func (response AdminUpdateMaterial403JSONResponse) VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateMaterial404JSONResponse ErrorResponse
+
+func (response AdminUpdateMaterial404JSONResponse) VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateMaterial409JSONResponse ErrorResponse
+
+func (response AdminUpdateMaterial409JSONResponse) VisitAdminUpdateMaterialResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListProductionBatchesRequestObject struct {
+	Params AdminListProductionBatchesParams
+}
+
+type AdminListProductionBatchesResponseObject interface {
+	VisitAdminListProductionBatchesResponse(w http.ResponseWriter) error
+}
+
+type AdminListProductionBatches200JSONResponse PaginatedProductionBatchesResponse
+
+func (response AdminListProductionBatches200JSONResponse) VisitAdminListProductionBatchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListProductionBatches400JSONResponse ErrorResponse
+
+func (response AdminListProductionBatches400JSONResponse) VisitAdminListProductionBatchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListProductionBatches401JSONResponse ErrorResponse
+
+func (response AdminListProductionBatches401JSONResponse) VisitAdminListProductionBatchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListProductionBatches403JSONResponse ErrorResponse
+
+func (response AdminListProductionBatches403JSONResponse) VisitAdminListProductionBatchesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateProductionBatchRequestObject struct {
+	Body *AdminCreateProductionBatchJSONRequestBody
+}
+
+type AdminCreateProductionBatchResponseObject interface {
+	VisitAdminCreateProductionBatchResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateProductionBatch201JSONResponse ProductionBatchResponse
+
+func (response AdminCreateProductionBatch201JSONResponse) VisitAdminCreateProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateProductionBatch400JSONResponse ErrorResponse
+
+func (response AdminCreateProductionBatch400JSONResponse) VisitAdminCreateProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateProductionBatch401JSONResponse ErrorResponse
+
+func (response AdminCreateProductionBatch401JSONResponse) VisitAdminCreateProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateProductionBatch403JSONResponse ErrorResponse
+
+func (response AdminCreateProductionBatch403JSONResponse) VisitAdminCreateProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateProductionBatch404JSONResponse ErrorResponse
+
+func (response AdminCreateProductionBatch404JSONResponse) VisitAdminCreateProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateProductionBatch409JSONResponse ErrorResponse
+
+func (response AdminCreateProductionBatch409JSONResponse) VisitAdminCreateProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetProductionBatchRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AdminGetProductionBatchResponseObject interface {
+	VisitAdminGetProductionBatchResponse(w http.ResponseWriter) error
+}
+
+type AdminGetProductionBatch200JSONResponse ProductionBatchResponse
+
+func (response AdminGetProductionBatch200JSONResponse) VisitAdminGetProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetProductionBatch401JSONResponse ErrorResponse
+
+func (response AdminGetProductionBatch401JSONResponse) VisitAdminGetProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetProductionBatch403JSONResponse ErrorResponse
+
+func (response AdminGetProductionBatch403JSONResponse) VisitAdminGetProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetProductionBatch404JSONResponse ErrorResponse
+
+func (response AdminGetProductionBatch404JSONResponse) VisitAdminGetProductionBatchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminListProductsRequestObject struct {
 	Params AdminListProductsParams
 }
@@ -2767,6 +4897,20 @@ func (response AdminDeleteProduct404JSONResponse) VisitAdminDeleteProductRespons
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteProduct409JSONResponse ErrorResponse
+
+func (response AdminDeleteProduct409JSONResponse) VisitAdminDeleteProductResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3267,6 +5411,286 @@ func (response AdminUpdateProductVariant409JSONResponse) VisitAdminUpdateProduct
 	return err
 }
 
+type AdminListRecipesRequestObject struct {
+	Params AdminListRecipesParams
+}
+
+type AdminListRecipesResponseObject interface {
+	VisitAdminListRecipesResponse(w http.ResponseWriter) error
+}
+
+type AdminListRecipes200JSONResponse PaginatedRecipesResponse
+
+func (response AdminListRecipes200JSONResponse) VisitAdminListRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListRecipes400JSONResponse ErrorResponse
+
+func (response AdminListRecipes400JSONResponse) VisitAdminListRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListRecipes401JSONResponse ErrorResponse
+
+func (response AdminListRecipes401JSONResponse) VisitAdminListRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListRecipes403JSONResponse ErrorResponse
+
+func (response AdminListRecipes403JSONResponse) VisitAdminListRecipesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteRecipeRequestObject struct {
+	VariantId openapi_types.UUID `json:"variant_id"`
+}
+
+type AdminDeleteRecipeResponseObject interface {
+	VisitAdminDeleteRecipeResponse(w http.ResponseWriter) error
+}
+
+type AdminDeleteRecipe204Response struct {
+}
+
+func (response AdminDeleteRecipe204Response) VisitAdminDeleteRecipeResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminDeleteRecipe401JSONResponse ErrorResponse
+
+func (response AdminDeleteRecipe401JSONResponse) VisitAdminDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteRecipe403JSONResponse ErrorResponse
+
+func (response AdminDeleteRecipe403JSONResponse) VisitAdminDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteRecipe404JSONResponse ErrorResponse
+
+func (response AdminDeleteRecipe404JSONResponse) VisitAdminDeleteRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetRecipeRequestObject struct {
+	VariantId openapi_types.UUID `json:"variant_id"`
+	Params    AdminGetRecipeParams
+}
+
+type AdminGetRecipeResponseObject interface {
+	VisitAdminGetRecipeResponse(w http.ResponseWriter) error
+}
+
+type AdminGetRecipe200JSONResponse RecipeResponse
+
+func (response AdminGetRecipe200JSONResponse) VisitAdminGetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetRecipe400JSONResponse ErrorResponse
+
+func (response AdminGetRecipe400JSONResponse) VisitAdminGetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetRecipe401JSONResponse ErrorResponse
+
+func (response AdminGetRecipe401JSONResponse) VisitAdminGetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetRecipe403JSONResponse ErrorResponse
+
+func (response AdminGetRecipe403JSONResponse) VisitAdminGetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetRecipe404JSONResponse ErrorResponse
+
+func (response AdminGetRecipe404JSONResponse) VisitAdminGetRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpsertRecipeRequestObject struct {
+	VariantId openapi_types.UUID `json:"variant_id"`
+	Body      *AdminUpsertRecipeJSONRequestBody
+}
+
+type AdminUpsertRecipeResponseObject interface {
+	VisitAdminUpsertRecipeResponse(w http.ResponseWriter) error
+}
+
+type AdminUpsertRecipe200JSONResponse RecipeResponse
+
+func (response AdminUpsertRecipe200JSONResponse) VisitAdminUpsertRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpsertRecipe400JSONResponse ErrorResponse
+
+func (response AdminUpsertRecipe400JSONResponse) VisitAdminUpsertRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpsertRecipe401JSONResponse ErrorResponse
+
+func (response AdminUpsertRecipe401JSONResponse) VisitAdminUpsertRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpsertRecipe403JSONResponse ErrorResponse
+
+func (response AdminUpsertRecipe403JSONResponse) VisitAdminUpsertRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpsertRecipe404JSONResponse ErrorResponse
+
+func (response AdminUpsertRecipe404JSONResponse) VisitAdminUpsertRecipeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminGetSettingsRequestObject struct {
 }
 
@@ -3380,6 +5804,554 @@ func (response AdminUpdateSettings403JSONResponse) VisitAdminUpdateSettingsRespo
 	return err
 }
 
+type AdminListStockAlertsRequestObject struct {
+}
+
+type AdminListStockAlertsResponseObject interface {
+	VisitAdminListStockAlertsResponse(w http.ResponseWriter) error
+}
+
+type AdminListStockAlerts200JSONResponse StockAlertsResponse
+
+func (response AdminListStockAlerts200JSONResponse) VisitAdminListStockAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListStockAlerts401JSONResponse ErrorResponse
+
+func (response AdminListStockAlerts401JSONResponse) VisitAdminListStockAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListStockAlerts403JSONResponse ErrorResponse
+
+func (response AdminListStockAlerts403JSONResponse) VisitAdminListStockAlertsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListStockMovementsRequestObject struct {
+	Params AdminListStockMovementsParams
+}
+
+type AdminListStockMovementsResponseObject interface {
+	VisitAdminListStockMovementsResponse(w http.ResponseWriter) error
+}
+
+type AdminListStockMovements200JSONResponse PaginatedStockMovementsResponse
+
+func (response AdminListStockMovements200JSONResponse) VisitAdminListStockMovementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListStockMovements400JSONResponse ErrorResponse
+
+func (response AdminListStockMovements400JSONResponse) VisitAdminListStockMovementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListStockMovements401JSONResponse ErrorResponse
+
+func (response AdminListStockMovements401JSONResponse) VisitAdminListStockMovementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListStockMovements403JSONResponse ErrorResponse
+
+func (response AdminListStockMovements403JSONResponse) VisitAdminListStockMovementsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateStockMovementRequestObject struct {
+	Body *AdminCreateStockMovementJSONRequestBody
+}
+
+type AdminCreateStockMovementResponseObject interface {
+	VisitAdminCreateStockMovementResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateStockMovement201JSONResponse CreateStockMovementResponse
+
+func (response AdminCreateStockMovement201JSONResponse) VisitAdminCreateStockMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateStockMovement400JSONResponse ErrorResponse
+
+func (response AdminCreateStockMovement400JSONResponse) VisitAdminCreateStockMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateStockMovement401JSONResponse ErrorResponse
+
+func (response AdminCreateStockMovement401JSONResponse) VisitAdminCreateStockMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateStockMovement403JSONResponse ErrorResponse
+
+func (response AdminCreateStockMovement403JSONResponse) VisitAdminCreateStockMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateStockMovement404JSONResponse ErrorResponse
+
+func (response AdminCreateStockMovement404JSONResponse) VisitAdminCreateStockMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateStockMovement409JSONResponse ErrorResponse
+
+func (response AdminCreateStockMovement409JSONResponse) VisitAdminCreateStockMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSuppliersRequestObject struct {
+	Params AdminListSuppliersParams
+}
+
+type AdminListSuppliersResponseObject interface {
+	VisitAdminListSuppliersResponse(w http.ResponseWriter) error
+}
+
+type AdminListSuppliers200JSONResponse PaginatedSuppliersResponse
+
+func (response AdminListSuppliers200JSONResponse) VisitAdminListSuppliersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSuppliers400JSONResponse ErrorResponse
+
+func (response AdminListSuppliers400JSONResponse) VisitAdminListSuppliersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSuppliers401JSONResponse ErrorResponse
+
+func (response AdminListSuppliers401JSONResponse) VisitAdminListSuppliersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListSuppliers403JSONResponse ErrorResponse
+
+func (response AdminListSuppliers403JSONResponse) VisitAdminListSuppliersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateSupplierRequestObject struct {
+	Body *AdminCreateSupplierJSONRequestBody
+}
+
+type AdminCreateSupplierResponseObject interface {
+	VisitAdminCreateSupplierResponse(w http.ResponseWriter) error
+}
+
+type AdminCreateSupplier201JSONResponse SupplierResponse
+
+func (response AdminCreateSupplier201JSONResponse) VisitAdminCreateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateSupplier400JSONResponse ErrorResponse
+
+func (response AdminCreateSupplier400JSONResponse) VisitAdminCreateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateSupplier401JSONResponse ErrorResponse
+
+func (response AdminCreateSupplier401JSONResponse) VisitAdminCreateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminCreateSupplier403JSONResponse ErrorResponse
+
+func (response AdminCreateSupplier403JSONResponse) VisitAdminCreateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteSupplierRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AdminDeleteSupplierResponseObject interface {
+	VisitAdminDeleteSupplierResponse(w http.ResponseWriter) error
+}
+
+type AdminDeleteSupplier204Response struct {
+}
+
+func (response AdminDeleteSupplier204Response) VisitAdminDeleteSupplierResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type AdminDeleteSupplier401JSONResponse ErrorResponse
+
+func (response AdminDeleteSupplier401JSONResponse) VisitAdminDeleteSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteSupplier403JSONResponse ErrorResponse
+
+func (response AdminDeleteSupplier403JSONResponse) VisitAdminDeleteSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteSupplier404JSONResponse ErrorResponse
+
+func (response AdminDeleteSupplier404JSONResponse) VisitAdminDeleteSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminDeleteSupplier409JSONResponse ErrorResponse
+
+func (response AdminDeleteSupplier409JSONResponse) VisitAdminDeleteSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetSupplierRequestObject struct {
+	Id openapi_types.UUID `json:"id"`
+}
+
+type AdminGetSupplierResponseObject interface {
+	VisitAdminGetSupplierResponse(w http.ResponseWriter) error
+}
+
+type AdminGetSupplier200JSONResponse SupplierResponse
+
+func (response AdminGetSupplier200JSONResponse) VisitAdminGetSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetSupplier401JSONResponse ErrorResponse
+
+func (response AdminGetSupplier401JSONResponse) VisitAdminGetSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetSupplier403JSONResponse ErrorResponse
+
+func (response AdminGetSupplier403JSONResponse) VisitAdminGetSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminGetSupplier404JSONResponse ErrorResponse
+
+func (response AdminGetSupplier404JSONResponse) VisitAdminGetSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateSupplierRequestObject struct {
+	Id   openapi_types.UUID `json:"id"`
+	Body *AdminUpdateSupplierJSONRequestBody
+}
+
+type AdminUpdateSupplierResponseObject interface {
+	VisitAdminUpdateSupplierResponse(w http.ResponseWriter) error
+}
+
+type AdminUpdateSupplier200JSONResponse SupplierResponse
+
+func (response AdminUpdateSupplier200JSONResponse) VisitAdminUpdateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateSupplier400JSONResponse ErrorResponse
+
+func (response AdminUpdateSupplier400JSONResponse) VisitAdminUpdateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateSupplier401JSONResponse ErrorResponse
+
+func (response AdminUpdateSupplier401JSONResponse) VisitAdminUpdateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateSupplier403JSONResponse ErrorResponse
+
+func (response AdminUpdateSupplier403JSONResponse) VisitAdminUpdateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminUpdateSupplier404JSONResponse ErrorResponse
+
+func (response AdminUpdateSupplier404JSONResponse) VisitAdminUpdateSupplierResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type AdminListUsersRequestObject struct {
 	Params AdminListUsersParams
 }
@@ -3398,6 +6370,20 @@ func (response AdminListUsers200JSONResponse) VisitAdminListUsersResponse(w http
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AdminListUsers400JSONResponse ErrorResponse
+
+func (response AdminListUsers400JSONResponse) VisitAdminListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -3836,6 +6822,30 @@ type StrictServerInterface interface {
 	// AdminUpdateCategory Atualiza dados de categoria
 	// (PATCH /api/v1/admin/categories/{id})
 	AdminUpdateCategory(ctx context.Context, request AdminUpdateCategoryRequestObject) (AdminUpdateCategoryResponseObject, error)
+	// AdminListMaterials Lista materiais (insumos) paginados com filtros e status de estoque
+	// (GET /api/v1/admin/materials)
+	AdminListMaterials(ctx context.Context, request AdminListMaterialsRequestObject) (AdminListMaterialsResponseObject, error)
+	// AdminCreateMaterial Cadastra um novo material (insumo) em unidade base (g, ml ou un)
+	// (POST /api/v1/admin/materials)
+	AdminCreateMaterial(ctx context.Context, request AdminCreateMaterialRequestObject) (AdminCreateMaterialResponseObject, error)
+	// AdminDeleteMaterial Remove um material sem receitas ou movimentações vinculadas
+	// (DELETE /api/v1/admin/materials/{id})
+	AdminDeleteMaterial(ctx context.Context, request AdminDeleteMaterialRequestObject) (AdminDeleteMaterialResponseObject, error)
+	// AdminGetMaterial Busca detalhes de um material por ID
+	// (GET /api/v1/admin/materials/{id})
+	AdminGetMaterial(ctx context.Context, request AdminGetMaterialRequestObject) (AdminGetMaterialResponseObject, error)
+	// AdminUpdateMaterial Atualiza dados cadastrais e estoque mínimo de um material
+	// (PATCH /api/v1/admin/materials/{id})
+	AdminUpdateMaterial(ctx context.Context, request AdminUpdateMaterialRequestObject) (AdminUpdateMaterialResponseObject, error)
+	// AdminListProductionBatches Lista lotes de produção registrados (mais recentes primeiro)
+	// (GET /api/v1/admin/production/batches)
+	AdminListProductionBatches(ctx context.Context, request AdminListProductionBatchesRequestObject) (AdminListProductionBatchesResponseObject, error)
+	// AdminCreateProductionBatch Registra um lote de produção (baixa insumos da receita e incrementa estoque da variante pronta-entrega)
+	// (POST /api/v1/admin/production/batches)
+	AdminCreateProductionBatch(ctx context.Context, request AdminCreateProductionBatchRequestObject) (AdminCreateProductionBatchResponseObject, error)
+	// AdminGetProductionBatch Busca detalhes de um lote de produção por ID
+	// (GET /api/v1/admin/production/batches/{id})
+	AdminGetProductionBatch(ctx context.Context, request AdminGetProductionBatchRequestObject) (AdminGetProductionBatchResponseObject, error)
 	// AdminListProducts Lista produtos cadastrados com suas variantes e filtros
 	// (GET /api/v1/admin/products)
 	AdminListProducts(ctx context.Context, request AdminListProductsRequestObject) (AdminListProductsResponseObject, error)
@@ -3863,12 +6873,48 @@ type StrictServerInterface interface {
 	// AdminUpdateProductVariant Atualiza dados, preço ou estoque mínimo de uma variante
 	// (PATCH /api/v1/admin/products/{id}/variants/{variant_id})
 	AdminUpdateProductVariant(ctx context.Context, request AdminUpdateProductVariantRequestObject) (AdminUpdateProductVariantResponseObject, error)
+	// AdminListRecipes Lista fichas técnicas cadastradas com cálculo de custo e margem
+	// (GET /api/v1/admin/recipes)
+	AdminListRecipes(ctx context.Context, request AdminListRecipesRequestObject) (AdminListRecipesResponseObject, error)
+	// AdminDeleteRecipe Remove a ficha técnica de uma variante
+	// (DELETE /api/v1/admin/recipes/{variant_id})
+	AdminDeleteRecipe(ctx context.Context, request AdminDeleteRecipeRequestObject) (AdminDeleteRecipeResponseObject, error)
+	// AdminGetRecipe Consulta a ficha técnica de uma variante com custo unitário e simulação de margem
+	// (GET /api/v1/admin/recipes/{variant_id})
+	AdminGetRecipe(ctx context.Context, request AdminGetRecipeRequestObject) (AdminGetRecipeResponseObject, error)
+	// AdminUpsertRecipe Cria ou substitui completamente a ficha técnica de uma variante
+	// (PUT /api/v1/admin/recipes/{variant_id})
+	AdminUpsertRecipe(ctx context.Context, request AdminUpsertRecipeRequestObject) (AdminUpsertRecipeResponseObject, error)
 	// AdminGetSettings Retorna configurações atuais da loja
 	// (GET /api/v1/admin/settings)
 	AdminGetSettings(ctx context.Context, request AdminGetSettingsRequestObject) (AdminGetSettingsResponseObject, error)
 	// AdminUpdateSettings Atualiza configurações da loja
 	// (PATCH /api/v1/admin/settings)
 	AdminUpdateSettings(ctx context.Context, request AdminUpdateSettingsRequestObject) (AdminUpdateSettingsResponseObject, error)
+	// AdminListStockAlerts Lista insumos e variantes ativas com saldo disponível menor ou igual ao estoque mínimo
+	// (GET /api/v1/admin/stock/alerts)
+	AdminListStockAlerts(ctx context.Context, request AdminListStockAlertsRequestObject) (AdminListStockAlertsResponseObject, error)
+	// AdminListStockMovements Lista movimentações de estoque de materiais e variantes
+	// (GET /api/v1/admin/stock/movements)
+	AdminListStockMovements(ctx context.Context, request AdminListStockMovementsRequestObject) (AdminListStockMovementsResponseObject, error)
+	// AdminCreateStockMovement Registra movimentação manual de estoque (entrada_compra, ajuste ou perda)
+	// (POST /api/v1/admin/stock/movements)
+	AdminCreateStockMovement(ctx context.Context, request AdminCreateStockMovementRequestObject) (AdminCreateStockMovementResponseObject, error)
+	// AdminListSuppliers Lista fornecedores paginados com filtros opcionais
+	// (GET /api/v1/admin/suppliers)
+	AdminListSuppliers(ctx context.Context, request AdminListSuppliersRequestObject) (AdminListSuppliersResponseObject, error)
+	// AdminCreateSupplier Cadastra um novo fornecedor
+	// (POST /api/v1/admin/suppliers)
+	AdminCreateSupplier(ctx context.Context, request AdminCreateSupplierRequestObject) (AdminCreateSupplierResponseObject, error)
+	// AdminDeleteSupplier Remove um fornecedor sem insumos vinculados
+	// (DELETE /api/v1/admin/suppliers/{id})
+	AdminDeleteSupplier(ctx context.Context, request AdminDeleteSupplierRequestObject) (AdminDeleteSupplierResponseObject, error)
+	// AdminGetSupplier Busca um fornecedor por ID
+	// (GET /api/v1/admin/suppliers/{id})
+	AdminGetSupplier(ctx context.Context, request AdminGetSupplierRequestObject) (AdminGetSupplierResponseObject, error)
+	// AdminUpdateSupplier Atualiza dados de um fornecedor
+	// (PATCH /api/v1/admin/suppliers/{id})
+	AdminUpdateSupplier(ctx context.Context, request AdminUpdateSupplierRequestObject) (AdminUpdateSupplierResponseObject, error)
 	// AdminListUsers Lista funcionários cadastrados com paginação
 	// (GET /api/v1/admin/users)
 	AdminListUsers(ctx context.Context, request AdminListUsersRequestObject) (AdminListUsersResponseObject, error)
@@ -4193,6 +7239,231 @@ func (sh *strictHandler) AdminUpdateCategory(w http.ResponseWriter, r *http.Requ
 	}
 }
 
+// AdminListMaterials operation middleware
+func (sh *strictHandler) AdminListMaterials(w http.ResponseWriter, r *http.Request, params AdminListMaterialsParams) {
+	var request AdminListMaterialsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListMaterials(ctx, request.(AdminListMaterialsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListMaterials")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListMaterialsResponseObject); ok {
+		if err := validResponse.VisitAdminListMaterialsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateMaterial operation middleware
+func (sh *strictHandler) AdminCreateMaterial(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateMaterialRequestObject
+
+	var body AdminCreateMaterialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateMaterial(ctx, request.(AdminCreateMaterialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateMaterial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateMaterialResponseObject); ok {
+		if err := validResponse.VisitAdminCreateMaterialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminDeleteMaterial operation middleware
+func (sh *strictHandler) AdminDeleteMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminDeleteMaterialRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminDeleteMaterial(ctx, request.(AdminDeleteMaterialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminDeleteMaterial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminDeleteMaterialResponseObject); ok {
+		if err := validResponse.VisitAdminDeleteMaterialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetMaterial operation middleware
+func (sh *strictHandler) AdminGetMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminGetMaterialRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetMaterial(ctx, request.(AdminGetMaterialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetMaterial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetMaterialResponseObject); ok {
+		if err := validResponse.VisitAdminGetMaterialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminUpdateMaterial operation middleware
+func (sh *strictHandler) AdminUpdateMaterial(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminUpdateMaterialRequestObject
+
+	request.Id = id
+
+	var body AdminUpdateMaterialJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminUpdateMaterial(ctx, request.(AdminUpdateMaterialRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminUpdateMaterial")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminUpdateMaterialResponseObject); ok {
+		if err := validResponse.VisitAdminUpdateMaterialResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListProductionBatches operation middleware
+func (sh *strictHandler) AdminListProductionBatches(w http.ResponseWriter, r *http.Request, params AdminListProductionBatchesParams) {
+	var request AdminListProductionBatchesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListProductionBatches(ctx, request.(AdminListProductionBatchesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListProductionBatches")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListProductionBatchesResponseObject); ok {
+		if err := validResponse.VisitAdminListProductionBatchesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateProductionBatch operation middleware
+func (sh *strictHandler) AdminCreateProductionBatch(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateProductionBatchRequestObject
+
+	var body AdminCreateProductionBatchJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateProductionBatch(ctx, request.(AdminCreateProductionBatchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateProductionBatch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateProductionBatchResponseObject); ok {
+		if err := validResponse.VisitAdminCreateProductionBatchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetProductionBatch operation middleware
+func (sh *strictHandler) AdminGetProductionBatch(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminGetProductionBatchRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetProductionBatch(ctx, request.(AdminGetProductionBatchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetProductionBatch")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetProductionBatchResponseObject); ok {
+		if err := validResponse.VisitAdminGetProductionBatchResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminListProducts operation middleware
 func (sh *strictHandler) AdminListProducts(w http.ResponseWriter, r *http.Request, params AdminListProductsParams) {
 	var request AdminListProductsRequestObject
@@ -4462,6 +7733,118 @@ func (sh *strictHandler) AdminUpdateProductVariant(w http.ResponseWriter, r *htt
 	}
 }
 
+// AdminListRecipes operation middleware
+func (sh *strictHandler) AdminListRecipes(w http.ResponseWriter, r *http.Request, params AdminListRecipesParams) {
+	var request AdminListRecipesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListRecipes(ctx, request.(AdminListRecipesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListRecipes")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListRecipesResponseObject); ok {
+		if err := validResponse.VisitAdminListRecipesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminDeleteRecipe operation middleware
+func (sh *strictHandler) AdminDeleteRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID) {
+	var request AdminDeleteRecipeRequestObject
+
+	request.VariantId = variantId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminDeleteRecipe(ctx, request.(AdminDeleteRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminDeleteRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminDeleteRecipeResponseObject); ok {
+		if err := validResponse.VisitAdminDeleteRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetRecipe operation middleware
+func (sh *strictHandler) AdminGetRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID, params AdminGetRecipeParams) {
+	var request AdminGetRecipeRequestObject
+
+	request.VariantId = variantId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetRecipe(ctx, request.(AdminGetRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetRecipeResponseObject); ok {
+		if err := validResponse.VisitAdminGetRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminUpsertRecipe operation middleware
+func (sh *strictHandler) AdminUpsertRecipe(w http.ResponseWriter, r *http.Request, variantId openapi_types.UUID) {
+	var request AdminUpsertRecipeRequestObject
+
+	request.VariantId = variantId
+
+	var body AdminUpsertRecipeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminUpsertRecipe(ctx, request.(AdminUpsertRecipeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminUpsertRecipe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminUpsertRecipeResponseObject); ok {
+		if err := validResponse.VisitAdminUpsertRecipeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // AdminGetSettings operation middleware
 func (sh *strictHandler) AdminGetSettings(w http.ResponseWriter, r *http.Request) {
 	var request AdminGetSettingsRequestObject
@@ -4510,6 +7893,229 @@ func (sh *strictHandler) AdminUpdateSettings(w http.ResponseWriter, r *http.Requ
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(AdminUpdateSettingsResponseObject); ok {
 		if err := validResponse.VisitAdminUpdateSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListStockAlerts operation middleware
+func (sh *strictHandler) AdminListStockAlerts(w http.ResponseWriter, r *http.Request) {
+	var request AdminListStockAlertsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListStockAlerts(ctx, request.(AdminListStockAlertsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListStockAlerts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListStockAlertsResponseObject); ok {
+		if err := validResponse.VisitAdminListStockAlertsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListStockMovements operation middleware
+func (sh *strictHandler) AdminListStockMovements(w http.ResponseWriter, r *http.Request, params AdminListStockMovementsParams) {
+	var request AdminListStockMovementsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListStockMovements(ctx, request.(AdminListStockMovementsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListStockMovements")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListStockMovementsResponseObject); ok {
+		if err := validResponse.VisitAdminListStockMovementsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateStockMovement operation middleware
+func (sh *strictHandler) AdminCreateStockMovement(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateStockMovementRequestObject
+
+	var body AdminCreateStockMovementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateStockMovement(ctx, request.(AdminCreateStockMovementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateStockMovement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateStockMovementResponseObject); ok {
+		if err := validResponse.VisitAdminCreateStockMovementResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminListSuppliers operation middleware
+func (sh *strictHandler) AdminListSuppliers(w http.ResponseWriter, r *http.Request, params AdminListSuppliersParams) {
+	var request AdminListSuppliersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminListSuppliers(ctx, request.(AdminListSuppliersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminListSuppliers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminListSuppliersResponseObject); ok {
+		if err := validResponse.VisitAdminListSuppliersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminCreateSupplier operation middleware
+func (sh *strictHandler) AdminCreateSupplier(w http.ResponseWriter, r *http.Request) {
+	var request AdminCreateSupplierRequestObject
+
+	var body AdminCreateSupplierJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminCreateSupplier(ctx, request.(AdminCreateSupplierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminCreateSupplier")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminCreateSupplierResponseObject); ok {
+		if err := validResponse.VisitAdminCreateSupplierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminDeleteSupplier operation middleware
+func (sh *strictHandler) AdminDeleteSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminDeleteSupplierRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminDeleteSupplier(ctx, request.(AdminDeleteSupplierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminDeleteSupplier")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminDeleteSupplierResponseObject); ok {
+		if err := validResponse.VisitAdminDeleteSupplierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminGetSupplier operation middleware
+func (sh *strictHandler) AdminGetSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminGetSupplierRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminGetSupplier(ctx, request.(AdminGetSupplierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminGetSupplier")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminGetSupplierResponseObject); ok {
+		if err := validResponse.VisitAdminGetSupplierResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AdminUpdateSupplier operation middleware
+func (sh *strictHandler) AdminUpdateSupplier(w http.ResponseWriter, r *http.Request, id openapi_types.UUID) {
+	var request AdminUpdateSupplierRequestObject
+
+	request.Id = id
+
+	var body AdminUpdateSupplierJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.AdminUpdateSupplier(ctx, request.(AdminUpdateSupplierRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AdminUpdateSupplier")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AdminUpdateSupplierResponseObject); ok {
+		if err := validResponse.VisitAdminUpdateSupplierResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

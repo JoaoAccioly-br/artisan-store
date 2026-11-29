@@ -9,14 +9,29 @@ if [ -n "$STAGED_ENV" ]; then
   exit 1
 fi
 
-# Verifica formatação Go nos arquivos staged
-STAGED_GO=$(git diff --cached --name-only --diff-filter=ACM | grep '\.go$' || true)
-if [ -n "$STAGED_GO" ]; then
-  UNFORMATTED=$(gofmt -l $STAGED_GO)
-  if [ -n "$UNFORMATTED" ]; then
-    echo "Erro: arquivos Go não formatados com gofmt:"
-    echo "$UNFORMATTED"
-    echo "Execute 'make fmt' e adicione novamente ao stage."
-    exit 1
-  fi
+# Verifica formatação Go nos arquivos staged (preservando nomes com espaços e ignorando *.gen.go)
+UNFORMATTED=""
+while IFS= read -r file; do
+  [ -z "$file" ] && continue
+  case "$file" in
+    *.gen.go) continue ;;
+    *.go)
+      if [ -f "$file" ]; then
+        out=$(gofmt -l "$file")
+        if [ -n "$out" ]; then
+          UNFORMATTED="${UNFORMATTED}${out}
+"
+        fi
+      fi
+      ;;
+  esac
+done <<EOF
+$(git diff --cached --name-only --diff-filter=ACM)
+EOF
+
+if [ -n "$UNFORMATTED" ]; then
+  echo "Erro: arquivos Go não formatados com gofmt:"
+  printf "%s" "$UNFORMATTED"
+  echo "Execute 'make fmt' e adicione novamente ao stage."
+  exit 1
 fi

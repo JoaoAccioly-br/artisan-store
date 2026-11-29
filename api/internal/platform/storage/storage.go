@@ -58,7 +58,7 @@ func BuildProductImageKey(productID, ext string) (string, error) {
 	return fmt.Sprintf("products/%s-%s%s", cleanID, hex.EncodeToString(suffix), strings.ToLower(ext)), nil
 }
 
-// SanitizeKey valida e normaliza uma chave de objeto relativa contra path traversal.
+// SanitizeKey valida e normaliza uma chave de objeto relativa contra path traversal e dotfiles.
 func SanitizeKey(raw string) (string, error) {
 	if raw == "" || strings.ContainsRune(raw, '\x00') || strings.ContainsRune(raw, '\\') {
 		return "", ErrInvalidObjectKey
@@ -69,6 +69,11 @@ func SanitizeKey(raw string) (string, error) {
 	cleaned := path.Clean(raw)
 	if cleaned == "." || cleaned == ".." || strings.HasPrefix(cleaned, "../") || strings.Contains(cleaned, "/../") {
 		return "", ErrInvalidObjectKey
+	}
+	for _, seg := range strings.Split(cleaned, "/") {
+		if seg == "" || strings.HasPrefix(seg, ".") {
+			return "", ErrInvalidObjectKey
+		}
 	}
 	return cleaned, nil
 }

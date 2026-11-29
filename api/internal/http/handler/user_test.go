@@ -217,7 +217,7 @@ func TestServer_UserHandlers_SuccessAndServiceErrors(t *testing.T) {
 	okList, ok := listResp.(oapi.AdminListUsers200JSONResponse)
 	require.True(t, ok)
 	require.Len(t, okList.Data, 1)
-	assert.Equal(t, 11, okList.Meta.TotalItems)
+	assert.Equal(t, int64(11), okList.Meta.TotalItems)
 
 	createResp, err := srv.AdminCreateUser(authCtx, oapi.AdminCreateUserRequestObject{
 		Body: &oapi.AdminCreateUserJSONRequestBody{

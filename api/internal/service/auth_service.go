@@ -70,6 +70,12 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*AuthT
 			"credentials": "informe e-mail e senha",
 		})
 	}
+	if len(password) > security.MaxPasswordBytes {
+		if s.log != nil {
+			s.log.Warn("login failed: password exceeds max length", slog.String("email", cleanEmail))
+		}
+		return nil, nil, domain.NewUnauthorizedError("E-mail ou senha inválidos")
+	}
 
 	dbUser, err := s.queries.GetUserByEmail(ctx, cleanEmail)
 	if err != nil {
@@ -77,6 +83,9 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*AuthT
 			// Executa verificação dummy para mitigar enumeração de usuários por tempo de resposta.
 			if _, verifyErr := s.hasher.Verify(password, s.dummyHash); verifyErr != nil && s.log != nil {
 				s.log.Warn("dummy password verify failed", slog.String("error", verifyErr.Error()))
+			}
+			if s.log != nil {
+				s.log.Warn("login failed: unknown account", slog.String("email", cleanEmail))
 			}
 			return nil, nil, domain.NewUnauthorizedError("E-mail ou senha inválidos")
 		}
@@ -88,10 +97,16 @@ func (s *AuthService) Login(ctx context.Context, email, password string) (*AuthT
 		return nil, nil, domain.NewInternalError("Erro ao verificar credenciais", err)
 	}
 	if !ok {
+		if s.log != nil {
+			s.log.Warn("login failed: invalid password", slog.String("user_id", dbUser.ID.String()))
+		}
 		return nil, nil, domain.NewUnauthorizedError("E-mail ou senha inválidos")
 	}
 
 	if !dbUser.Active {
+		if s.log != nil {
+			s.log.Warn("login failed: inactive user", slog.String("user_id", dbUser.ID.String()))
+		}
 		return nil, nil, domain.NewUnauthorizedError("Usuário inativo")
 	}
 
@@ -254,7 +269,8 @@ func (s *AuthService) Refresh(ctx context.Context, rawRefreshToken string) (*Aut
 	return tokens, nil
 }
 
-// Logout revoga o refresh token fornecido caso pertença ao usuário autenticado.
+// Logout revoga toda a família do refresh token fornecido caso pertença ao usuário autenticado,
+// executando em transação com FOR UPDATE para evitar corrida com Refresh concorrente.
 func (s *AuthService) Logout(ctx context.Context, userID uuid.UUID, rawRefreshToken string) error {
 	if strings.TrimSpace(rawRefreshToken) == "" {
 		return domain.NewValidationError("Refresh token é obrigatório", map[string]any{
@@ -263,26 +279,25 @@ func (s *AuthService) Logout(ctx context.Context, userID uuid.UUID, rawRefreshTo
 	}
 
 	tokenHash := security.HashToken(rawRefreshToken)
-	rt, err := s.queries.GetRefreshTokenByHash(ctx, tokenHash)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
+	return repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
+		rt, err := q.GetRefreshTokenByHashForUpdate(ctx, tokenHash)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return nil
+			}
+			return domain.NewInternalError("Erro ao consultar refresh token", err)
 		}
-		return domain.NewInternalError("Erro ao consultar refresh token", err)
-	}
 
-	if rt.UserID != userID {
-		return domain.NewForbiddenError("Refresh token não pertence ao usuário autenticado")
-	}
+		if rt.UserID != userID {
+			return domain.NewForbiddenError("Refresh token não pertence ao usuário autenticado")
+		}
 
-	if err := s.queries.RevokeRefreshToken(ctx, sqlc.RevokeRefreshTokenParams{
-		ID:           rt.ID,
-		ReplacedByID: pgtype.UUID{},
-	}); err != nil {
-		return domain.NewInternalError("Erro ao revogar refresh token", err)
-	}
+		if err := q.RevokeRefreshTokenFamily(ctx, rt.FamilyID); err != nil {
+			return domain.NewInternalError("Erro ao revogar família de refresh tokens", err)
+		}
 
-	return nil
+		return nil
+	})
 }
 
 // Me retorna os dados atualizados do usuário autenticado.

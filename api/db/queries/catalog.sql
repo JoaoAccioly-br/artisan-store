@@ -3,6 +3,12 @@ SELECT * FROM store_settings
 WHERE singleton_key = TRUE
 LIMIT 1;
 
+-- name: GetStoreSettingsForUpdate :one
+SELECT * FROM store_settings
+WHERE singleton_key = TRUE
+LIMIT 1
+FOR UPDATE;
+
 -- name: UpdateStoreSettings :one
 UPDATE store_settings
 SET
@@ -36,6 +42,11 @@ RETURNING *;
 -- name: GetCategoryByID :one
 SELECT * FROM categories
 WHERE id = $1;
+
+-- name: GetCategoryByIDForUpdate :one
+SELECT * FROM categories
+WHERE id = $1
+FOR UPDATE;
 
 -- name: CountCategoriesByFilter :one
 SELECT COUNT(*) FROM categories
@@ -100,6 +111,11 @@ RETURNING *;
 SELECT * FROM products
 WHERE id = $1;
 
+-- name: GetProductByIDForUpdate :one
+SELECT * FROM products
+WHERE id = $1
+FOR UPDATE;
+
 -- name: CountProductsByFilter :one
 SELECT COUNT(*) FROM products p
 WHERE (sqlc.narg('category_id')::uuid IS NULL OR p.category_id = sqlc.narg('category_id')::uuid)
@@ -132,6 +148,7 @@ SELECT
     p.category_id,
     c.name AS category_name,
     c.slug AS category_slug,
+    c.sort_order AS category_sort_order,
     p.name,
     p.slug,
     p.description,

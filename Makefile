@@ -1,12 +1,8 @@
-.PHONY: help up down logs ps tools setup-hooks lint fmt test generate migrate-up migrate-down migrate-status dev-api
+.PHONY: help up up-s3 down logs ps tools setup-hooks lint lint-openapi fmt test generate check-generate migrate-up migrate-down migrate-status dev-api
 
-# Variáveis de ambiente padrão (sobrescritas pelo .env se existir)
-ifneq (,$(wildcard .env))
-	include .env
-	export
-endif
-
-DATABASE_URL ?= postgres://doceria:doceria_dev_password@localhost:5432/doceria?sslmode=disable
+# Carregamento seguro de .env em shell POSIX (evita truncamento de '#' e expansão de '$' do Make include)
+LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a
+DEFAULT_DATABASE_URL := postgres://doceria:doceria_dev_password@localhost:5432/doceria?sslmode=disable
 GOOSE_DIR := api/db/migrations
 
 # Versões fixadas compatíveis com Go 1.27+
@@ -14,15 +10,19 @@ GOLANGCI_LINT_VERSION := v2.15.0
 SQLC_VERSION := v1.31.1
 GOOSE_VERSION := v3.30.1
 OAPI_CODEGEN_VERSION := v2.8.2
+REDOCLY_CLI_VERSION := 1.34.5
 
 help: ## Mostra os comandos disponíveis
-	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-18s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 up: ## Sobe os containers de infraestrutura (Postgres)
 	docker compose up -d
 
+up-s3: ## Sobe Postgres + MinIO local (profile s3) para testar driver S3
+	docker compose --profile s3 up -d
+
 down: ## Para e remove os containers
-	docker compose down
+	docker compose --profile s3 down
 
 logs: ## Exibe logs dos containers
 	docker compose logs -f
@@ -45,41 +45,35 @@ setup-hooks: ## Configura os hooks Git locais (.githooks)
 	chmod +x .githooks/*
 	@echo "Git hooks configurados em .githooks/"
 
-lint: ## Executa lint nos módulos existentes
-	@if [ -f api/go.mod ]; then \
-		cd api && golangci-lint run --config ../.golangci.yml ./...; \
-	else \
-		echo "api/go.mod ainda não existe (será criado na Fase 1)."; \
-	fi
+lint: ## Executa golangci-lint, go vet e sqlc vet na API
+	cd api && golangci-lint run --config ../.golangci.yml ./...
+	cd api && go vet ./...
+	cd api && sqlc vet
 
-fmt: ## Formata o código Go
-	@if [ -d api ]; then \
-		gofmt -w -s api/; \
-	fi
+lint-openapi: ## Valida a especificação OpenAPI com Redocly CLI
+	npx --yes @redocly/cli@$(REDOCLY_CLI_VERSION) lint docs/api/openapi.yaml
 
-test: ## Executa os testes nos módulos existentes
-	@if [ -f api/go.mod ]; then \
-		cd api && go test -race -v ./...; \
-	else \
-		echo "api/go.mod ainda não existe (será criado na Fase 1)."; \
-	fi
+fmt: ## Formata o código Go da API (exclui arquivos *.gen.go)
+	cd api && golangci-lint fmt --config ../.golangci.yml ./...
 
-generate: ## Gera código a partir do OpenAPI e sqlc
-	@if [ -f api/sqlc.yaml ]; then \
-		cd api && sqlc generate; \
-	fi
-	@if [ -f api/go.mod ]; then \
-		cd api && go generate ./...; \
-	fi
+test: ## Executa a suíte completa de testes da API com race detector
+	cd api && go test -race -v ./...
+
+generate: ## Regenera código Go a partir do sqlc e do contrato OpenAPI
+	cd api && sqlc generate
+	cd api && go generate ./...
+
+check-generate: ## Verifica drift de código gerado (sqlc diff)
+	cd api && sqlc diff
 
 migrate-up: ## Aplica todas as migrations pendentes
-	goose -dir $(GOOSE_DIR) postgres "$(DATABASE_URL)" up
+	@$(LOAD_ENV); goose -dir $(GOOSE_DIR) postgres "$${DATABASE_URL:-$(DEFAULT_DATABASE_URL)}" up
 
 migrate-down: ## Reverte a última migration
-	goose -dir $(GOOSE_DIR) postgres "$(DATABASE_URL)" down
+	@$(LOAD_ENV); goose -dir $(GOOSE_DIR) postgres "$${DATABASE_URL:-$(DEFAULT_DATABASE_URL)}" down
 
 migrate-status: ## Exibe o status das migrations
-	goose -dir $(GOOSE_DIR) postgres "$(DATABASE_URL)" status
+	@$(LOAD_ENV); goose -dir $(GOOSE_DIR) postgres "$${DATABASE_URL:-$(DEFAULT_DATABASE_URL)}" status
 
 dev-api: ## Inicia a API localmente
 	cd api && go run ./cmd/server

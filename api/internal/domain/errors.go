@@ -12,6 +12,7 @@ type ErrorCode string
 const (
 	CodeValidation         ErrorCode = "VALIDATION_ERROR"
 	CodeInvalidJSON        ErrorCode = "INVALID_JSON"
+	CodePayloadTooLarge    ErrorCode = "PAYLOAD_TOO_LARGE"
 	CodeNotFound           ErrorCode = "RESOURCE_NOT_FOUND"
 	CodeConflict           ErrorCode = "RESOURCE_CONFLICT"
 	CodeUnauthorized       ErrorCode = "UNAUTHORIZED"
@@ -58,6 +59,14 @@ func NewInvalidJSONError(err error) *Error {
 		Code:    CodeInvalidJSON,
 		Message: "Corpo da requisição em JSON inválido",
 		Err:     err,
+	}
+}
+
+// NewPayloadTooLargeError cria um erro para requisições cujo corpo excede o limite permitido.
+func NewPayloadTooLargeError(message string) *Error {
+	return &Error{
+		Code:    CodePayloadTooLarge,
+		Message: message,
 	}
 }
 

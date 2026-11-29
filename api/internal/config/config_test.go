@@ -23,8 +23,8 @@ func TestLoad_AllDefaults(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, k := range []string{
 		"APP_ENV", "API_HOST", "API_PORT", "LOG_LEVEL", "AUTO_MIGRATE",
-		"CORS_ALLOWED_ORIGINS", "RATE_LIMIT_RPM", "HTTP_READ_TIMEOUT",
-		"HTTP_WRITE_TIMEOUT", "HTTP_IDLE_TIMEOUT",
+		"CORS_ALLOWED_ORIGINS", "RATE_LIMIT_RPM", "AUTH_RATE_LIMIT_RPM", "TRUSTED_PROXIES",
+		"HTTP_READ_TIMEOUT", "HTTP_WRITE_TIMEOUT", "HTTP_IDLE_TIMEOUT",
 		"JWT_ACCESS_SECRET", "JWT_ACCESS_TTL", "JWT_REFRESH_TTL",
 		"SEED_ADMIN_NAME", "SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD",
 		"STORAGE_DRIVER", "STORAGE_LOCAL_DIR", "STORAGE_PUBLIC_URL",
@@ -47,8 +47,10 @@ func TestLoad_AllDefaults(t *testing.T) {
 	assert.Equal(t, "info", cfg.LogLevel)
 	assert.Equal(t, "postgres://user:pass@localhost:5432/doceria?sslmode=disable", cfg.DatabaseURL)
 	assert.True(t, cfg.AutoMigrate)
-	assert.Equal(t, []string{"http://localhost:3000", "http://localhost:5173"}, cfg.AllowedOrigins)
+	assert.Equal(t, []string{"http://localhost:3000", "http://localhost:5173", "wails://wails"}, cfg.AllowedOrigins)
 	assert.Equal(t, 120, cfg.RateLimitRPM)
+	assert.Equal(t, 15, cfg.AuthRateLimitRPM)
+	assert.Empty(t, cfg.TrustedProxies)
 	assert.Equal(t, 10*time.Second, cfg.ReadTimeout)
 	assert.Equal(t, 30*time.Second, cfg.WriteTimeout)
 	assert.Equal(t, 60*time.Second, cfg.IdleTimeout)
@@ -72,7 +74,7 @@ func TestLoad_AllDefaults(t *testing.T) {
 
 func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	t.Chdir(t.TempDir())
-	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+	t.Setenv("DATABASE_URL", "postgres://user:pass@db.doceria.com:5432/doceria?sslmode=require")
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("API_HOST", "127.0.0.1")
 	t.Setenv("API_PORT", "9090")
@@ -80,6 +82,8 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	t.Setenv("AUTO_MIGRATE", "false")
 	t.Setenv("CORS_ALLOWED_ORIGINS", "https://doceria.com,https://admin.doceria.com")
 	t.Setenv("RATE_LIMIT_RPM", "60")
+	t.Setenv("AUTH_RATE_LIMIT_RPM", "10")
+	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8,127.0.0.1")
 	t.Setenv("HTTP_READ_TIMEOUT", "15s")
 	t.Setenv("HTTP_WRITE_TIMEOUT", "45s")
 	t.Setenv("HTTP_IDLE_TIMEOUT", "90s")
@@ -103,6 +107,8 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	assert.False(t, cfg.AutoMigrate)
 	assert.Equal(t, []string{"https://doceria.com", "https://admin.doceria.com"}, cfg.AllowedOrigins)
 	assert.Equal(t, 60, cfg.RateLimitRPM)
+	assert.Equal(t, 10, cfg.AuthRateLimitRPM)
+	assert.Equal(t, []string{"10.0.0.0/8", "127.0.0.1"}, cfg.TrustedProxies)
 	assert.Equal(t, 15*time.Second, cfg.ReadTimeout)
 	assert.Equal(t, 45*time.Second, cfg.WriteTimeout)
 	assert.Equal(t, 90*time.Second, cfg.IdleTimeout)
@@ -116,6 +122,12 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	assert.Equal(t, "/var/lib/doceria/uploads", cfg.StorageLocalDir)
 	assert.Equal(t, "https://cdn.doceria.com/uploads", cfg.StoragePublicURL)
 	assert.Equal(t, int64(10485760), cfg.StorageMaxUploadBytes)
+
+	// LogValue nunca deve expor segredos
+	logStr := cfg.LogValue().String()
+	assert.NotContains(t, logStr, cfg.JWTAccessSecret)
+	assert.NotContains(t, logStr, cfg.SeedAdminPassword)
+	assert.NotContains(t, logStr, "user:pass")
 }
 
 func TestLoad_MissingDatabaseURL(t *testing.T) {
@@ -224,8 +236,10 @@ func TestLoad_JWTSecretValidation(t *testing.T) {
 
 	t.Run("exact 32-char secret accepted in production", func(t *testing.T) {
 		secret32 := strings.Repeat("s", 32)
-		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+		t.Setenv("DATABASE_URL", "postgres://user:pass@db.doceria.com:5432/doceria?sslmode=require")
 		t.Setenv("APP_ENV", "production")
+		t.Setenv("CORS_ALLOWED_ORIGINS", "https://doceria.com")
+		t.Setenv("STORAGE_PUBLIC_URL", "https://cdn.doceria.com/uploads")
 		t.Setenv("JWT_ACCESS_SECRET", secret32)
 
 		cfg, err := config.Load()
@@ -233,15 +247,17 @@ func TestLoad_JWTSecretValidation(t *testing.T) {
 		assert.Equal(t, secret32, cfg.JWTAccessSecret)
 	})
 
-	t.Run("default dev secret forbidden in production", func(t *testing.T) {
-		for _, envName := range []string{"production", "PRODUCTION"} {
-			t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+	t.Run("default dev secret forbidden in production and staging", func(t *testing.T) {
+		for _, envName := range []string{"production", "PRODUCTION", "staging"} {
+			t.Setenv("DATABASE_URL", "postgres://user:pass@db.doceria.com:5432/doceria?sslmode=require")
 			t.Setenv("APP_ENV", envName)
+			t.Setenv("CORS_ALLOWED_ORIGINS", "https://doceria.com")
+			t.Setenv("STORAGE_PUBLIC_URL", "https://cdn.doceria.com/uploads")
 			unsetEnvForTest(t, "JWT_ACCESS_SECRET")
 
 			_, err := config.Load()
 			require.Error(t, err)
-			assert.Contains(t, err.Error(), "default development secret cannot be used in production")
+			assert.Contains(t, err.Error(), "default development secret cannot be used outside development/test")
 		}
 	})
 
@@ -253,6 +269,49 @@ func TestLoad_JWTSecretValidation(t *testing.T) {
 		cfg, err := config.Load()
 		require.NoError(t, err)
 		assert.Equal(t, "change-me-access-secret-min-32-chars-dev-only", cfg.JWTAccessSecret)
+	})
+}
+
+func TestLoad_ProductionHardening(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	setValidProd := func(t *testing.T) {
+		t.Helper()
+		t.Setenv("APP_ENV", "production")
+		t.Setenv("DATABASE_URL", "postgres://user:pass@db.doceria.com:5432/doceria?sslmode=require")
+		t.Setenv("JWT_ACCESS_SECRET", "prod-super-secret-key-with-more-than-32-chars")
+		t.Setenv("CORS_ALLOWED_ORIGINS", "https://doceria.com")
+		t.Setenv("STORAGE_PUBLIC_URL", "https://cdn.doceria.com/uploads")
+	}
+
+	t.Run("rejects sslmode=disable in production", func(t *testing.T) {
+		setValidProd(t)
+		t.Setenv("DATABASE_URL", "postgres://user:pass@db.doceria.com:5432/doceria?sslmode=disable")
+		_, err := config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "sslmode=disable is not allowed in production")
+	})
+
+	t.Run("rejects wildcard and localhost CORS origins in production", func(t *testing.T) {
+		setValidProd(t)
+		t.Setenv("CORS_ALLOWED_ORIGINS", "*")
+		_, err := config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "wildcard")
+
+		setValidProd(t)
+		t.Setenv("CORS_ALLOWED_ORIGINS", "http://localhost:3000")
+		_, err = config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "localhost")
+	})
+
+	t.Run("rejects invalid TRUSTED_PROXIES entries", func(t *testing.T) {
+		setValidProd(t)
+		t.Setenv("TRUSTED_PROXIES", "not-an-ip")
+		_, err := config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "TRUSTED_PROXIES")
 	})
 }
 
@@ -389,6 +448,19 @@ func TestLoad_StorageValidation(t *testing.T) {
 			_, err := config.Load()
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "invalid STORAGE_S3 credentials")
+		})
+
+		t.Run("allows omitting both keys for IAM role auth and leaves STORAGE_PUBLIC_URL empty", func(t *testing.T) {
+			setBaseS3(t)
+			unsetEnvForTest(t, "STORAGE_S3_ACCESS_KEY")
+			unsetEnvForTest(t, "STORAGE_S3_SECRET_KEY")
+			unsetEnvForTest(t, "STORAGE_PUBLIC_URL")
+
+			cfg, err := config.Load()
+			require.NoError(t, err)
+			assert.Empty(t, cfg.StorageS3AccessKey)
+			assert.Empty(t, cfg.StorageS3SecretKey)
+			assert.Empty(t, cfg.StoragePublicURL)
 		})
 
 		t.Run("valid s3 configuration with custom endpoint, public url and path style", func(t *testing.T) {

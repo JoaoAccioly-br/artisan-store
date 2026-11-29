@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
@@ -210,7 +211,7 @@ func TestAuthAndUsersEndToEnd_Integration(t *testing.T) {
 	var listResp oapi.PaginatedUsersResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listResp))
 	assert.Len(t, listResp.Data, 1)
-	assert.Equal(t, 1, listResp.Meta.TotalItems)
+	assert.Equal(t, int64(1), listResp.Meta.TotalItems)
 	assert.Equal(t, "carlos@doceria.com", string(listResp.Data[0].Email))
 
 	rec = doJSONRequest(t, router, http.MethodGet, "/api/v1/admin/users?role=gerente", adminLogin.AccessToken, nil)
@@ -321,4 +322,65 @@ func TestAuthAndUsersEndToEnd_Integration(t *testing.T) {
 		"refresh_token": secondLogin.RefreshToken,
 	})
 	assert.Equal(t, http.StatusUnauthorized, rec.Code)
+
+	// 7. Proteção concorrente contra remoção do último administrador ativo (lockout -> 409).
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/auth/login", "", map[string]string{
+		"email":    "admin@doceria.com",
+		"password": "AdminPassword#123",
+	})
+	require.Equal(t, http.StatusOK, rec.Code)
+	var admin1Fresh oapi.LoginResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &admin1Fresh))
+
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/users", admin1Fresh.AccessToken, map[string]any{
+		"name":     "Segundo Admin",
+		"email":    "admin2@doceria.com",
+		"password": "AdminPassword#456",
+		"role":     "admin",
+	})
+	require.Equal(t, http.StatusCreated, rec.Code)
+	var admin2User oapi.UserResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &admin2User))
+	admin2ID := uuid.UUID(admin2User.Id)
+
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/auth/login", "", map[string]string{
+		"email":    "admin2@doceria.com",
+		"password": "AdminPassword#456",
+	})
+	require.Equal(t, http.StatusOK, rec.Code)
+	var admin2Login oapi.LoginResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &admin2Login))
+
+	// Os dois admins tentam desativar um ao outro concorrentemente:
+	// exatamente um deve ter sucesso (200) e o outro deve falhar com 409 (último admin ativo).
+	statuses := make([]int, 2)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		<-start
+		payload, _ := json.Marshal(map[string]any{"active": false})
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/admin/users/"+admin2ID.String(), bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+admin1Fresh.AccessToken)
+		r := httptest.NewRecorder()
+		router.ServeHTTP(r, req)
+		statuses[0] = r.Code
+	}()
+	go func() {
+		defer wg.Done()
+		<-start
+		payload, _ := json.Marshal(map[string]any{"active": false})
+		req := httptest.NewRequest(http.MethodPatch, "/api/v1/admin/users/"+adminID.String(), bytes.NewReader(payload))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+admin2Login.AccessToken)
+		r := httptest.NewRecorder()
+		router.ServeHTTP(r, req)
+		statuses[1] = r.Code
+	}()
+	close(start)
+	wg.Wait()
+
+	assert.ElementsMatch(t, []int{http.StatusOK, http.StatusConflict}, statuses)
 }

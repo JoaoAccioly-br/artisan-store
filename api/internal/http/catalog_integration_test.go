@@ -332,7 +332,7 @@ func TestCatalogEndToEnd_Integration(t *testing.T) {
 		var listResp oapi.PaginatedCategoriesResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &listResp))
 		assert.Len(t, listResp.Data, 1)
-		assert.Equal(t, 2, listResp.Meta.TotalItems)
+		assert.Equal(t, int64(2), listResp.Meta.TotalItems)
 		assert.Equal(t, 2, listResp.Meta.TotalPages)
 
 		// GetCategory 200 e 404
@@ -533,7 +533,7 @@ func TestCatalogEndToEnd_Integration(t *testing.T) {
 		var prodList oapi.PaginatedProductsResponse
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &prodList))
 		assert.Len(t, prodList.Data, 2)
-		assert.Equal(t, 5, prodList.Meta.TotalItems)
+		assert.Equal(t, int64(5), prodList.Meta.TotalItems)
 		assert.Equal(t, 3, prodList.Meta.TotalPages)
 		for _, item := range prodList.Data {
 			assert.NotEmpty(t, item.Variants)
@@ -736,12 +736,26 @@ func TestCatalogEndToEnd_Integration(t *testing.T) {
 		assert.Nil(t, v2Updated.Sku)
 		assert.Equal(t, int64(11500), v2Updated.PriceCents)
 
-		// Agora que há 2 variações ativas, consegue desativar v2 e depois removê-la -> 204
+		// sob_encomenda rejeita estoque inicial > 0 ao criar produto ou variante -> 400
+		rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/products", adminToken, map[string]any{
+			"category_id":  catBolosID.String(),
+			"name":         "Bolo Sob Encomenda Estoque Inválido",
+			"service_type": "sob_encomenda",
+			"variants":     []map[string]any{{"name": "1kg", "price_cents": 8000, "current_stock": 3}},
+		})
+		assert.Equal(t, http.StatusBadRequest, rec.Code)
+
+		// Agora que há 2 variações ativas, consegue desativar v2 -> 200
 		rec = doJSONRequest(t, router, http.MethodPatch, fmt.Sprintf("/api/v1/admin/products/%s/variants/%s", prodMadeToOrderID, v2ID), adminToken, map[string]any{
 			"active": false,
 		})
 		require.Equal(t, http.StatusOK, rec.Code)
 
+		// Com v2 inativa e v1 como única variante ativa de produto ativo, deletar v1 deve falhar -> 409
+		rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/admin/products/%s/variants/%s", prodMadeToOrderID, v1ID), adminToken, nil)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+
+		// Deletar v2 (inativa) continua permitido -> 204
 		rec = doJSONRequest(t, router, http.MethodDelete, fmt.Sprintf("/api/v1/admin/products/%s/variants/%s", prodMadeToOrderID, v2ID), adminToken, nil)
 		assert.Equal(t, http.StatusNoContent, rec.Code)
 	})

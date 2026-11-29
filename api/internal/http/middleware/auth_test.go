@@ -87,12 +87,41 @@ func TestDefaultOperationPolicies(t *testing.T) {
 		"adminCreateProductVariant",
 		"adminUpdateProductVariant",
 		"adminDeleteProductVariant",
+		"adminListSuppliers",
+		"adminGetSupplier",
+		"adminCreateSupplier",
+		"adminUpdateSupplier",
+		"adminDeleteSupplier",
+		"adminCreateMaterial",
+		"adminUpdateMaterial",
+		"adminDeleteMaterial",
+		"adminUpsertRecipe",
+		"adminDeleteRecipe",
 	}
 	for _, adminOp := range adminOnlyOps {
 		p, exists := policies[adminOp]
 		require.True(t, exists, "missing policy for %s", adminOp)
 		assert.False(t, p.Public, "expected %s to require auth", adminOp)
 		assert.Equal(t, []domain.Role{domain.RoleAdmin}, p.AllowedRoles, "expected admin-only for %s", adminOp)
+	}
+
+	adminAndKitchenOps := []string{
+		"adminListMaterials",
+		"adminGetMaterial",
+		"adminListRecipes",
+		"adminGetRecipe",
+		"adminListProductionBatches",
+		"adminGetProductionBatch",
+		"adminCreateProductionBatch",
+		"adminListStockMovements",
+		"adminCreateStockMovement",
+		"adminListStockAlerts",
+	}
+	for _, op := range adminAndKitchenOps {
+		p, exists := policies[op]
+		require.True(t, exists, "missing policy for %s", op)
+		assert.False(t, p.Public, "expected %s to require auth", op)
+		assert.Equal(t, []domain.Role{domain.RoleAdmin, domain.RoleCozinha}, p.AllowedRoles, "expected admin+cozinha for %s", op)
 	}
 }
 
@@ -127,6 +156,15 @@ func TestNewStrictAuthMiddleware(t *testing.T) {
 		ID:    cozinhaID,
 		Email: "cozinha@doceria.com",
 		Role:  domain.RoleCozinha,
+	})
+	require.NoError(t, err)
+
+	entregadorID, err := uuid.NewV7()
+	require.NoError(t, err)
+	entregadorToken, _, err := jwtMgr.GenerateAccessToken(domain.User{
+		ID:    entregadorID,
+		Email: "entregador@doceria.com",
+		Role:  domain.RoleEntregador,
 	})
 	require.NoError(t, err)
 
@@ -283,6 +321,16 @@ func TestNewStrictAuthMiddleware(t *testing.T) {
 			"AdminCreateProductVariant",
 			"AdminUpdateProductVariant",
 			"AdminDeleteProductVariant",
+			"AdminListSuppliers",
+			"AdminGetSupplier",
+			"AdminCreateSupplier",
+			"AdminUpdateSupplier",
+			"AdminDeleteSupplier",
+			"AdminCreateMaterial",
+			"AdminUpdateMaterial",
+			"AdminDeleteMaterial",
+			"AdminUpsertRecipe",
+			"AdminDeleteRecipe",
 		}
 
 		for _, roleToken := range []struct {
@@ -291,6 +339,7 @@ func TestNewStrictAuthMiddleware(t *testing.T) {
 		}{
 			{role: "atendente", token: atendenteToken},
 			{role: "cozinha", token: cozinhaToken},
+			{role: "entregador", token: entregadorToken},
 		} {
 			for _, opID := range adminOnlyOps {
 				called := false
@@ -396,6 +445,103 @@ func TestNewStrictAuthMiddleware(t *testing.T) {
 				assert.Equal(t, actor.id, capturedUser.ID)
 				assert.Equal(t, actor.role, capturedUser.Role)
 			}
+		}
+	})
+
+	t.Run("Phase 4 RBAC: admin+cozinha ops allow admin/cozinha and reject atendente/entregador with 403 FORBIDDEN", func(t *testing.T) {
+		kitchenOps := []string{
+			"AdminListMaterials",
+			"AdminGetMaterial",
+			"AdminListRecipes",
+			"AdminGetRecipe",
+			"AdminListProductionBatches",
+			"AdminGetProductionBatch",
+			"AdminCreateProductionBatch",
+			"AdminListStockMovements",
+			"AdminCreateStockMovement",
+			"AdminListStockAlerts",
+		}
+
+		for _, actor := range []struct {
+			id    uuid.UUID
+			role  domain.Role
+			token string
+		}{
+			{id: adminID, role: domain.RoleAdmin, token: adminToken},
+			{id: cozinhaID, role: domain.RoleCozinha, token: cozinhaToken},
+		} {
+			for _, opID := range kitchenOps {
+				var capturedUser middleware.AuthenticatedUser
+				next := func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, _ any) (any, error) {
+					capturedUser, _ = middleware.GetAuthenticatedUser(ctx)
+					return "ok", nil
+				}
+
+				req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/inventory", nil)
+				req.Header.Set("Authorization", "Bearer "+actor.token)
+				resp, mwErr := mw(next, opID)(context.Background(), httptest.NewRecorder(), req, nil)
+				require.NoError(t, mwErr, "role=%s op=%s", actor.role, opID)
+				assert.Equal(t, "ok", resp)
+				assert.Equal(t, actor.id, capturedUser.ID)
+				assert.Equal(t, actor.role, capturedUser.Role)
+			}
+		}
+
+		for _, roleToken := range []struct {
+			role  string
+			token string
+		}{
+			{role: "atendente", token: atendenteToken},
+			{role: "entregador", token: entregadorToken},
+		} {
+			for _, opID := range kitchenOps {
+				called := false
+				next := func(context.Context, http.ResponseWriter, *http.Request, any) (any, error) {
+					called = true
+					return nil, nil
+				}
+
+				req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/inventory", nil)
+				req.Header.Set("Authorization", "Bearer "+roleToken.token)
+				_, mwErr := mw(next, opID)(context.Background(), httptest.NewRecorder(), req, nil)
+				assert.False(t, called, "role=%s op=%s should not pass", roleToken.role, opID)
+				require.Error(t, mwErr, "role=%s op=%s should fail", roleToken.role, opID)
+
+				domErr, ok := domain.AsDomainError(mwErr)
+				require.True(t, ok)
+				assert.Equal(t, domain.CodeForbidden, domErr.Code, "role=%s op=%s", roleToken.role, opID)
+			}
+		}
+	})
+
+	t.Run("Phase 4 RBAC: admin succeeds on Phase 4 admin-only operations", func(t *testing.T) {
+		for _, opID := range []string{
+			"AdminListSuppliers",
+			"AdminGetSupplier",
+			"AdminCreateSupplier",
+			"AdminUpdateSupplier",
+			"AdminDeleteSupplier",
+			"AdminCreateMaterial",
+			"AdminUpdateMaterial",
+			"AdminDeleteMaterial",
+			"AdminUpsertRecipe",
+			"AdminDeleteRecipe",
+		} {
+			called := false
+			next := func(ctx context.Context, _ http.ResponseWriter, _ *http.Request, _ any) (any, error) {
+				called = true
+				u, ok := middleware.GetAuthenticatedUser(ctx)
+				assert.True(t, ok)
+				assert.Equal(t, domain.RoleAdmin, u.Role)
+				return "ok", nil
+			}
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/admin/inventory", nil)
+			req.Header.Set("Authorization", "Bearer "+adminToken)
+			resp, mwErr := mw(next, opID)(context.Background(), httptest.NewRecorder(), req, nil)
+			require.NoError(t, mwErr, "op=%s", opID)
+			assert.Equal(t, "ok", resp)
+			assert.True(t, called)
 		}
 	})
 }

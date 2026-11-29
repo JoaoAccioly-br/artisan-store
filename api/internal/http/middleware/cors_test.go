@@ -25,7 +25,7 @@ func TestCORS(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.Equal(t, "http://localhost:3000", rec.Header().Get("Access-Control-Allow-Origin"))
-		assert.Equal(t, "true", rec.Header().Get("Access-Control-Allow-Credentials"))
+		assert.Empty(t, rec.Header().Get("Access-Control-Allow-Credentials"))
 		assert.Equal(t, middleware.RequestIDHeader, rec.Header().Get("Access-Control-Expose-Headers"))
 	})
 
@@ -59,7 +59,7 @@ func TestCORS(t *testing.T) {
 		assert.False(t, nextCalled)
 		assert.Contains(t, []int{http.StatusOK, http.StatusNoContent}, rec.Code)
 		assert.Equal(t, "https://admin.doceria.com", rec.Header().Get("Access-Control-Allow-Origin"))
-		assert.Equal(t, "true", rec.Header().Get("Access-Control-Allow-Credentials"))
+		assert.Empty(t, rec.Header().Get("Access-Control-Allow-Credentials"))
 		assert.Equal(t, "300", rec.Header().Get("Access-Control-Max-Age"))
 		assert.Contains(t, rec.Header().Get("Access-Control-Allow-Methods"), http.MethodPost)
 		allowHeaders := rec.Header().Get("Access-Control-Allow-Headers")

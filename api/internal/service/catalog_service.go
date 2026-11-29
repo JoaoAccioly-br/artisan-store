@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net/mail"
+	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -239,7 +239,7 @@ func (s *CatalogService) UpdateSettings(ctx context.Context, input UpdateStoreSe
 
 	var updated domain.StoreSettings
 	err := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		curRow, err := q.GetStoreSettings(ctx)
+		curRow, err := q.GetStoreSettingsForUpdate(ctx)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Configurações da loja não encontradas")
@@ -338,13 +338,16 @@ func (s *CatalogService) ListCategories(ctx context.Context, active *bool, page,
 		return nil, domain.PaginationMeta{}, err
 	}
 
+	offset, err := calcPaginationOffset(page, pageSize)
+	if err != nil {
+		return nil, domain.PaginationMeta{}, err
+	}
+
 	activeFilter := toPGTypeBool(active)
 	total, err := s.queries.CountCategoriesByFilter(ctx, activeFilter)
 	if err != nil {
 		return nil, domain.PaginationMeta{}, domain.NewInternalError("Erro ao contar categorias", err)
 	}
-
-	offset := int32((page - 1) * pageSize)
 	rows, err := s.queries.ListCategories(ctx, sqlc.ListCategoriesParams{
 		Active: activeFilter,
 		Limit:  int32(pageSize),
@@ -378,10 +381,13 @@ func (s *CatalogService) GetCategory(ctx context.Context, id uuid.UUID) (*domain
 // CreateCategory valida e cria uma nova categoria de catálogo.
 func (s *CatalogService) CreateCategory(ctx context.Context, input CreateCategoryInput) (*domain.Category, error) {
 	name := strings.TrimSpace(input.Name)
+	details := make(map[string]any)
 	if utf8.RuneCountInString(name) < 2 {
-		return nil, domain.NewValidationError("Dados inválidos para criação de categoria", map[string]any{
-			"name": "deve ter pelo menos 2 caracteres",
-		})
+		details["name"] = "deve ter pelo menos 2 caracteres"
+	}
+	validateInt32Range(input.SortOrder, "sort_order", details)
+	if len(details) > 0 {
+		return nil, domain.NewValidationError("Dados inválidos para criação de categoria", details)
 	}
 
 	slug, err := resolveAndValidateSlug(name, input.Slug)
@@ -419,10 +425,15 @@ func (s *CatalogService) UpdateCategory(ctx context.Context, id uuid.UUID, input
 		return nil, domain.NewValidationError("Informe ao menos um campo para atualização", nil)
 	}
 
+	details := make(map[string]any)
 	if input.Name != nil && utf8.RuneCountInString(strings.TrimSpace(*input.Name)) < 2 {
-		return nil, domain.NewValidationError("Dados inválidos para atualização de categoria", map[string]any{
-			"name": "deve ter pelo menos 2 caracteres",
-		})
+		details["name"] = "deve ter pelo menos 2 caracteres"
+	}
+	if input.SortOrder != nil {
+		validateInt32Range(*input.SortOrder, "sort_order", details)
+	}
+	if len(details) > 0 {
+		return nil, domain.NewValidationError("Dados inválidos para atualização de categoria", details)
 	}
 	if input.Slug != nil {
 		normalizedSlug := strings.ToLower(strings.TrimSpace(*input.Slug))
@@ -433,7 +444,7 @@ func (s *CatalogService) UpdateCategory(ctx context.Context, id uuid.UUID, input
 
 	var updated domain.Category
 	err := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		cur, err := q.GetCategoryByID(ctx, id)
+		cur, err := q.GetCategoryByIDForUpdate(ctx, id)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Categoria não encontrada")
@@ -530,6 +541,11 @@ func (s *CatalogService) ListProducts(ctx context.Context, filter ProductListFil
 	activeFilter := toPGTypeBool(filter.Active)
 	onlineFilter := toPGTypeBool(filter.AvailableOnline)
 
+	offset, err := calcPaginationOffset(page, pageSize)
+	if err != nil {
+		return nil, domain.PaginationMeta{}, err
+	}
+
 	total, err := s.queries.CountProductsByFilter(ctx, sqlc.CountProductsByFilterParams{
 		CategoryID:      catID,
 		ServiceType:     serviceType,
@@ -540,8 +556,6 @@ func (s *CatalogService) ListProducts(ctx context.Context, filter ProductListFil
 	if err != nil {
 		return nil, domain.PaginationMeta{}, domain.NewInternalError("Erro ao contar produtos", err)
 	}
-
-	offset := int32((page - 1) * pageSize)
 	rows, err := s.queries.ListProducts(ctx, sqlc.ListProductsParams{
 		CategoryID:      catID,
 		ServiceType:     serviceType,
@@ -609,7 +623,10 @@ func (s *CatalogService) CreateProduct(ctx context.Context, input CreateProductI
 	}
 	if input.PrepTimeMinutes < 0 {
 		details["prep_time_minutes"] = "não pode ser negativo"
+	} else {
+		validateInt32Range(input.PrepTimeMinutes, "prep_time_minutes", details)
 	}
+	validateInt32Range(input.SortOrder, "sort_order", details)
 	if len(input.Variants) == 0 {
 		details["variants"] = "informe ao menos uma variante inicial"
 	}
@@ -623,9 +640,18 @@ func (s *CatalogService) CreateProduct(ctx context.Context, input CreateProductI
 	}
 
 	seenSKUs := make(map[string]struct{}, len(input.Variants))
+	hasActiveVariant := false
 	for i, v := range input.Variants {
-		if valErr := validateVariantValues(v.Name, v.PriceCents, v.CurrentStock, v.MinStock); valErr != nil {
+		if valErr := validateVariantValues(v.Name, v.PriceCents, v.CurrentStock, v.MinStock, v.SortOrder); valErr != nil {
 			return nil, valErr
+		}
+		if input.ServiceType == domain.ServiceTypeMadeToOrder && v.CurrentStock > 0 {
+			return nil, domain.NewValidationError("Produto sob_encomenda não pode ser criado com estoque inicial nas variações", map[string]any{
+				fmt.Sprintf("variants[%d].current_stock", i): "deve ser 0 para produtos sob_encomenda",
+			})
+		}
+		if v.Active {
+			hasActiveVariant = true
 		}
 		if v.SKU != nil {
 			trimmed := strings.ToLower(strings.TrimSpace(*v.SKU))
@@ -638,6 +664,11 @@ func (s *CatalogService) CreateProduct(ctx context.Context, input CreateProductI
 				seenSKUs[trimmed] = struct{}{}
 			}
 		}
+	}
+	if input.Active && !hasActiveVariant {
+		return nil, domain.NewValidationError("Produto ativo precisa ter ao menos uma variante ativa", map[string]any{
+			"variants": "ative ao menos uma variante ou crie o produto como inativo",
+		})
 	}
 
 	var created domain.Product
@@ -728,8 +759,15 @@ func (s *CatalogService) UpdateProduct(ctx context.Context, id uuid.UUID, input 
 	if input.ServiceType != nil && !input.ServiceType.IsValid() {
 		details["service_type"] = "deve ser pronta_entrega ou sob_encomenda"
 	}
-	if input.PrepTimeMinutes != nil && *input.PrepTimeMinutes < 0 {
-		details["prep_time_minutes"] = "não pode ser negativo"
+	if input.PrepTimeMinutes != nil {
+		if *input.PrepTimeMinutes < 0 {
+			details["prep_time_minutes"] = "não pode ser negativo"
+		} else {
+			validateInt32Range(*input.PrepTimeMinutes, "prep_time_minutes", details)
+		}
+	}
+	if input.SortOrder != nil {
+		validateInt32Range(*input.SortOrder, "sort_order", details)
 	}
 	if len(details) > 0 {
 		return nil, domain.NewValidationError("Dados inválidos para atualização de produto", details)
@@ -743,7 +781,7 @@ func (s *CatalogService) UpdateProduct(ctx context.Context, id uuid.UUID, input 
 
 	var updated domain.Product
 	err := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		cur, err := q.GetProductByID(ctx, id)
+		cur, err := q.GetProductByIDForUpdate(ctx, id)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Produto não encontrado")
@@ -799,6 +837,33 @@ func (s *CatalogService) UpdateProduct(ctx context.Context, id uuid.UUID, input 
 			sortOrder = int32(*input.SortOrder)
 		}
 
+		switchingToMadeToOrder := cur.ServiceType != serviceType && serviceType == string(domain.ServiceTypeMadeToOrder)
+		if active || switchingToMadeToOrder {
+			lockedVariants, varErr := q.ListVariantsByProductIDForUpdate(ctx, id)
+			if varErr != nil {
+				return domain.NewInternalError("Erro ao verificar variações do produto", varErr)
+			}
+			if active {
+				hasActiveVar := false
+				for _, v := range lockedVariants {
+					if v.Active {
+						hasActiveVar = true
+						break
+					}
+				}
+				if !hasActiveVar {
+					return domain.NewConflictError("Produto ativo precisa manter ao menos uma variante ativa")
+				}
+			}
+			if switchingToMadeToOrder {
+				for _, v := range lockedVariants {
+					if v.CurrentStock > 0 || v.ReservedStock > 0 {
+						return domain.NewConflictError("Não é possível alterar produto para sob_encomenda enquanto houver estoque ou reserva ativa nas variações")
+					}
+				}
+			}
+		}
+
 		saved, err := q.UpdateProduct(ctx, sqlc.UpdateProductParams{
 			ID:              id,
 			CategoryID:      categoryID,
@@ -835,7 +900,7 @@ func (s *CatalogService) UpdateProduct(ctx context.Context, id uuid.UUID, input 
 func (s *CatalogService) DeleteProduct(ctx context.Context, id uuid.UUID) error {
 	var oldImageKey string
 	err := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		cur, err := q.GetProductByID(ctx, id)
+		cur, err := q.GetProductByIDForUpdate(ctx, id)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Produto não encontrado")
@@ -844,6 +909,30 @@ func (s *CatalogService) DeleteProduct(ctx context.Context, id uuid.UUID) error 
 		}
 		if cur.ImageKey.Valid {
 			oldImageKey = cur.ImageKey.String
+		}
+
+		variants, err := q.ListVariantsByProductIDForUpdate(ctx, id)
+		if err != nil {
+			return domain.NewInternalError("Erro ao verificar variações do produto", err)
+		}
+		if len(variants) > 0 {
+			variantIDs := make([]uuid.UUID, 0, len(variants))
+			for _, v := range variants {
+				if v.ReservedStock > 0 {
+					return domain.NewConflictError("Produto possui variante com estoque reservado e não pode ser removido")
+				}
+				variantIDs = append(variantIDs, v.ID)
+			}
+			movCount, movErr := q.CountStockMovementsByTargets(ctx, sqlc.CountStockMovementsByTargetsParams{
+				TargetType: string(domain.StockTargetProductVariant),
+				TargetIds:  variantIDs,
+			})
+			if movErr != nil {
+				return domain.NewInternalError("Erro ao verificar histórico de estoque do produto", movErr)
+			}
+			if movCount > 0 {
+				return domain.NewConflictError("Produto possui histórico de movimentações de estoque e não pode ser removido")
+			}
 		}
 
 		rows, err := q.DeleteProduct(ctx, id)
@@ -919,7 +1008,7 @@ func (s *CatalogService) UploadProductImage(ctx context.Context, productID uuid.
 	var oldKey string
 	var updated domain.Product
 	txErr := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		cur, err := q.GetProductByID(ctx, productID)
+		cur, err := q.GetProductByIDForUpdate(ctx, productID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Produto não encontrado")
@@ -970,39 +1059,53 @@ func (s *CatalogService) UploadProductImage(ctx context.Context, productID uuid.
 
 // CreateVariant adiciona uma nova variante a um produto existente.
 func (s *CatalogService) CreateVariant(ctx context.Context, productID uuid.UUID, input CreateVariantInput) (*domain.ProductVariant, error) {
-	if err := validateVariantValues(input.Name, input.PriceCents, input.CurrentStock, input.MinStock); err != nil {
+	if err := validateVariantValues(input.Name, input.PriceCents, input.CurrentStock, input.MinStock, input.SortOrder); err != nil {
 		return nil, err
 	}
 
-	if _, err := s.queries.GetProductByID(ctx, productID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, domain.NewNotFoundError("Produto não encontrado")
+	var variant domain.ProductVariant
+	err := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
+		prod, err := q.GetProductByIDForUpdate(ctx, productID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return domain.NewNotFoundError("Produto não encontrado")
+			}
+			return domain.NewInternalError("Erro ao verificar produto", err)
 		}
-		return nil, domain.NewInternalError("Erro ao verificar produto", err)
-	}
 
-	varID, err := uuid.NewV7()
-	if err != nil {
-		return nil, domain.NewInternalError("Erro ao gerar identificador da variante", err)
-	}
+		if domain.ServiceType(prod.ServiceType) == domain.ServiceTypeMadeToOrder && input.CurrentStock > 0 {
+			return domain.NewValidationError("Variante de produto sob_encomenda não pode ser criada com estoque inicial", map[string]any{
+				"current_stock": "deve ser 0 para produtos sob_encomenda",
+			})
+		}
 
-	row, err := s.queries.CreateProductVariant(ctx, sqlc.CreateProductVariantParams{
-		ID:            varID,
-		ProductID:     productID,
-		Name:          strings.TrimSpace(input.Name),
-		Sku:           toOptionalSKU(input.SKU),
-		PriceCents:    input.PriceCents,
-		CurrentStock:  int32(input.CurrentStock),
-		ReservedStock: 0,
-		MinStock:      int32(input.MinStock),
-		SortOrder:     int32(input.SortOrder),
-		Active:        input.Active,
+		varID, err := uuid.NewV7()
+		if err != nil {
+			return domain.NewInternalError("Erro ao gerar identificador da variante", err)
+		}
+
+		row, err := q.CreateProductVariant(ctx, sqlc.CreateProductVariantParams{
+			ID:            varID,
+			ProductID:     productID,
+			Name:          strings.TrimSpace(input.Name),
+			Sku:           toOptionalSKU(input.SKU),
+			PriceCents:    input.PriceCents,
+			CurrentStock:  int32(input.CurrentStock),
+			ReservedStock: 0,
+			MinStock:      int32(input.MinStock),
+			SortOrder:     int32(input.SortOrder),
+			Active:        input.Active,
+		})
+		if err != nil {
+			return mapProductDBError(err)
+		}
+
+		variant = mapSQLCVariant(row)
+		return nil
 	})
 	if err != nil {
-		return nil, mapProductDBError(err)
+		return nil, err
 	}
-
-	variant := mapSQLCVariant(row)
 	return &variant, nil
 }
 
@@ -1025,8 +1128,15 @@ func (s *CatalogService) UpdateVariant(ctx context.Context, productID, variantID
 	if input.PriceCents != nil && *input.PriceCents < 0 {
 		details["price_cents"] = "não pode ser negativo"
 	}
-	if input.MinStock != nil && *input.MinStock < 0 {
-		details["min_stock"] = "não pode ser negativo"
+	if input.MinStock != nil {
+		if *input.MinStock < 0 {
+			details["min_stock"] = "não pode ser negativo"
+		} else {
+			validateInt32Range(*input.MinStock, "min_stock", details)
+		}
+	}
+	if input.SortOrder != nil {
+		validateInt32Range(*input.SortOrder, "sort_order", details)
 	}
 	if len(details) > 0 {
 		return nil, domain.NewValidationError("Dados inválidos para atualização de variante", details)
@@ -1034,7 +1144,7 @@ func (s *CatalogService) UpdateVariant(ctx context.Context, productID, variantID
 
 	var updated domain.ProductVariant
 	err := repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		prod, err := q.GetProductByID(ctx, productID)
+		prod, err := q.GetProductByIDForUpdate(ctx, productID)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Produto não encontrado")
@@ -1116,10 +1226,12 @@ func (s *CatalogService) UpdateVariant(ctx context.Context, productID, variantID
 	return &updated, nil
 }
 
-// DeleteVariant remove uma variante desde que não seja a última do produto.
+// DeleteVariant remove uma variante desde que não seja a última do produto, não deixe produto ativo sem variante ativa
+// e não possua reservas ou histórico de movimentações de estoque.
 func (s *CatalogService) DeleteVariant(ctx context.Context, productID, variantID uuid.UUID) error {
 	return repository.WithTx(ctx, s.pool, func(q *sqlc.Queries) error {
-		if _, err := q.GetProductByID(ctx, productID); err != nil {
+		prod, err := q.GetProductByIDForUpdate(ctx, productID)
+		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return domain.NewNotFoundError("Produto não encontrado")
 			}
@@ -1131,18 +1243,37 @@ func (s *CatalogService) DeleteVariant(ctx context.Context, productID, variantID
 			return domain.NewInternalError("Erro ao verificar variações do produto", err)
 		}
 
-		found := false
-		for _, v := range variants {
+		var target *sqlc.ProductVariant
+		activeOthers := 0
+		for i := range variants {
+			v := &variants[i]
 			if v.ID == variantID {
-				found = true
-				break
+				target = v
+			} else if v.Active {
+				activeOthers++
 			}
 		}
-		if !found {
+		if target == nil {
 			return domain.NewNotFoundError("Variante não encontrada")
 		}
 		if len(variants) <= 1 {
 			return domain.NewConflictError("Produto precisa manter ao menos uma variante")
+		}
+		if prod.Active && target.Active && activeOthers == 0 {
+			return domain.NewConflictError("Produto ativo precisa manter ao menos uma variante ativa")
+		}
+		if target.ReservedStock > 0 {
+			return domain.NewConflictError("Variante possui estoque reservado e não pode ser removida")
+		}
+		movCount, movErr := q.CountStockMovementsByTarget(ctx, sqlc.CountStockMovementsByTargetParams{
+			TargetType: string(domain.StockTargetProductVariant),
+			TargetID:   variantID,
+		})
+		if movErr != nil {
+			return domain.NewInternalError("Erro ao verificar histórico de movimentações da variante", movErr)
+		}
+		if movCount > 0 {
+			return domain.NewConflictError("Variante possui histórico de movimentações de estoque e não pode ser removida")
 		}
 
 		rows, err := q.DeleteProductVariant(ctx, sqlc.DeleteProductVariantParams{
@@ -1218,15 +1349,6 @@ func (s *CatalogService) GetPublicMenu(ctx context.Context, filter PublicMenuFil
 		return nil, err
 	}
 
-	activeCats, err := s.queries.ListActiveCategories(ctx)
-	if err != nil {
-		return nil, domain.NewInternalError("Erro ao carregar categorias ativas", err)
-	}
-	catOrderMap := make(map[uuid.UUID]int, len(activeCats))
-	for _, c := range activeCats {
-		catOrderMap[c.ID] = int(c.SortOrder)
-	}
-
 	grouped := make([]domain.PublicMenuCategory, 0)
 	catIndex := make(map[uuid.UUID]int)
 
@@ -1249,7 +1371,7 @@ func (s *CatalogService) GetPublicMenu(ctx context.Context, filter PublicMenuFil
 				ID:        r.CategoryID,
 				Name:      r.CategoryName,
 				Slug:      r.CategorySlug,
-				SortOrder: catOrderMap[r.CategoryID],
+				SortOrder: int(r.CategorySortOrder),
 				Products:  make([]domain.PublicProduct, 0),
 			})
 		}
@@ -1425,7 +1547,13 @@ func resolveAndValidateSlug(name string, rawSlug *string) (string, error) {
 	return slug, nil
 }
 
-func validateVariantValues(name string, priceCents int64, currentStock, minStock int) error {
+func validateInt32Range(val int, field string, details map[string]any) {
+	if val < math.MinInt32 || val > math.MaxInt32 {
+		details[field] = "valor fora do intervalo inteiro suportado"
+	}
+}
+
+func validateVariantValues(name string, priceCents int64, currentStock, minStock, sortOrder int) error {
 	details := make(map[string]any)
 	if strings.TrimSpace(name) == "" {
 		details["name"] = "nome da variante é obrigatório"
@@ -1435,10 +1563,15 @@ func validateVariantValues(name string, priceCents int64, currentStock, minStock
 	}
 	if currentStock < 0 {
 		details["current_stock"] = "estoque inicial não pode ser negativo"
+	} else {
+		validateInt32Range(currentStock, "current_stock", details)
 	}
 	if minStock < 0 {
 		details["min_stock"] = "estoque mínimo não pode ser negativo"
+	} else {
+		validateInt32Range(minStock, "min_stock", details)
 	}
+	validateInt32Range(sortOrder, "sort_order", details)
 	if len(details) > 0 {
 		return domain.NewValidationError("Dados inválidos para variante de produto", details)
 	}
@@ -1484,9 +1617,7 @@ func deduplicatePaymentMethods(methods []domain.PaymentMethod) []domain.PaymentM
 }
 
 func isValidOptionalEmail(raw string) bool {
-	trimmed := strings.TrimSpace(raw)
-	addr, err := mail.ParseAddress(trimmed)
-	return err == nil && addr.Address == trimmed
+	return isValidEmail(strings.ToLower(strings.TrimSpace(raw)))
 }
 
 func escapeLikePattern(raw string) string {
@@ -1530,6 +1661,9 @@ func mapProductDBError(err error) error {
 			}
 			return domain.NewConflictError("Slug de produto já cadastrado")
 		case pgForeignKeyViolationCode:
+			if strings.Contains(pgErr.ConstraintName, "product") {
+				return domain.NewNotFoundError("Produto não encontrado")
+			}
 			return domain.NewNotFoundError("Categoria não encontrada")
 		}
 	}
