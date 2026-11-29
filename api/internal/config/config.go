@@ -37,6 +37,7 @@ type Config struct {
 	TrustedProxies                []string      `env:"TRUSTED_PROXIES" envSeparator:","`
 	RateLimitRPM                  int           `env:"RATE_LIMIT_RPM" envDefault:"120"`
 	AuthRateLimitRPM              int           `env:"AUTH_RATE_LIMIT_RPM" envDefault:"15"`
+	PublicOrderRateLimitRPM       int           `env:"PUBLIC_ORDER_RATE_LIMIT_RPM" envDefault:"20"`
 	ReadTimeout                   time.Duration `env:"HTTP_READ_TIMEOUT" envDefault:"10s"`
 	WriteTimeout                  time.Duration `env:"HTTP_WRITE_TIMEOUT" envDefault:"30s"`
 	IdleTimeout                   time.Duration `env:"HTTP_IDLE_TIMEOUT" envDefault:"60s"`
@@ -87,6 +88,7 @@ func (c Config) LogValue() slog.Value {
 		slog.Bool("auto_migrate", c.AutoMigrate),
 		slog.Int("rate_limit_rpm", c.RateLimitRPM),
 		slog.Int("auth_rate_limit_rpm", c.AuthRateLimitRPM),
+		slog.Int("public_order_rate_limit_rpm", c.PublicOrderRateLimitRPM),
 		slog.String("jwt_access_secret", "[REDACTED]"),
 		slog.String("seed_admin_password", "[REDACTED]"),
 		slog.String("storage_driver", c.StorageDriver),
@@ -129,6 +131,9 @@ func Load() (*Config, error) {
 	}
 	if cfg.AuthRateLimitRPM <= 0 {
 		return nil, fmt.Errorf("invalid AUTH_RATE_LIMIT_RPM: %d", cfg.AuthRateLimitRPM)
+	}
+	if cfg.PublicOrderRateLimitRPM <= 0 {
+		return nil, fmt.Errorf("invalid PUBLIC_ORDER_RATE_LIMIT_RPM: %d", cfg.PublicOrderRateLimitRPM)
 	}
 	if cfg.ReadTimeout <= 0 {
 		return nil, fmt.Errorf("invalid HTTP_READ_TIMEOUT: %s", cfg.ReadTimeout)

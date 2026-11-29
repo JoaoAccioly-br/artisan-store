@@ -64,13 +64,16 @@ func WithAuthLogger(log *slog.Logger) AuthOption {
 func DefaultOperationPolicies() map[string]OperationPolicy {
 	adminOnly := []domain.Role{domain.RoleAdmin}
 	adminAndKitchen := []domain.Role{domain.RoleAdmin, domain.RoleCozinha}
+	adminAndAttendant := []domain.Role{domain.RoleAdmin, domain.RoleAtendente}
 
 	return map[string]OperationPolicy{
 		// System & Public
-		"getHealthz":       {Public: true},
-		"publicGetStore":   {Public: true},
-		"publicGetMenu":    {Public: true},
-		"publicGetProduct": {Public: true},
+		"getHealthz":        {Public: true},
+		"publicGetStore":    {Public: true},
+		"publicGetMenu":     {Public: true},
+		"publicGetProduct":  {Public: true},
+		"publicCreateOrder": {Public: true},
+		"publicGetOrder":    {Public: true},
 
 		// Auth
 		"adminLogin":        {Public: true},
@@ -131,6 +134,14 @@ func DefaultOperationPolicies() map[string]OperationPolicy {
 		"adminListStockMovements":    {AllowedRoles: adminAndKitchen},
 		"adminCreateStockMovement":   {AllowedRoles: adminAndKitchen},
 		"adminListStockAlerts":       {AllowedRoles: adminAndKitchen},
+
+		// Orders & Realtime SSE
+		"adminListOrders":        {AllowedRoles: domain.AllRoles},
+		"adminGetOrder":          {AllowedRoles: domain.AllRoles},
+		"adminStreamOrders":      {AllowedRoles: domain.AllRoles},
+		"adminCreateOrder":       {AllowedRoles: adminAndAttendant},
+		"adminCancelOrder":       {AllowedRoles: adminAndAttendant},
+		"adminUpdateOrderStatus": {AllowedRoles: domain.AllRoles},
 	}
 }
 

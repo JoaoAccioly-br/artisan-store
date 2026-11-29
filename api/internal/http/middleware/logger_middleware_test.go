@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -91,4 +92,52 @@ func TestLogger_LogsStructuredFieldsAndLevels(t *testing.T) {
 			assert.Contains(t, entry, "duration_ms")
 		})
 	}
+}
+
+type sseDeadlineRecorder struct {
+	*httptest.ResponseRecorder
+	deadlineSet bool
+	lastDead    time.Time
+}
+
+func (r *sseDeadlineRecorder) SetWriteDeadline(t time.Time) error {
+	r.deadlineSet = true
+	r.lastDead = t
+	return nil
+}
+
+func TestMiddlewares_PreserveSSEFlusherAndWriteDeadline(t *testing.T) {
+	var buf bytes.Buffer
+	log := logger.NewWithWriter(&buf, "development", "info")
+
+	var flushErr error
+	var deadlineErr error
+	sseHandler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		rc := http.NewResponseController(w)
+		deadlineErr = rc.SetWriteDeadline(time.Time{})
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(": keepalive\n\n"))
+		flushErr = rc.Flush()
+	})
+
+	chain := middleware.RequestID(
+		middleware.SecurityHeaders(false)(
+			middleware.Logger(log)(
+				middleware.Recoverer(log)(sseHandler),
+			),
+		),
+	)
+
+	rec := &sseDeadlineRecorder{ResponseRecorder: httptest.NewRecorder()}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/orders/stream", nil)
+	chain.ServeHTTP(rec, req)
+
+	require.NoError(t, deadlineErr)
+	require.NoError(t, flushErr)
+	assert.True(t, rec.deadlineSet)
+	assert.True(t, rec.lastDead.IsZero())
+	assert.True(t, rec.Flushed)
+	assert.Equal(t, "text/event-stream", rec.Header().Get("Content-Type"))
+	assert.Equal(t, ": keepalive\n\n", rec.Body.String())
 }

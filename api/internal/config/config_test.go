@@ -23,7 +23,7 @@ func TestLoad_AllDefaults(t *testing.T) {
 	t.Chdir(t.TempDir())
 	for _, k := range []string{
 		"APP_ENV", "API_HOST", "API_PORT", "LOG_LEVEL", "AUTO_MIGRATE",
-		"CORS_ALLOWED_ORIGINS", "RATE_LIMIT_RPM", "AUTH_RATE_LIMIT_RPM", "TRUSTED_PROXIES",
+		"CORS_ALLOWED_ORIGINS", "RATE_LIMIT_RPM", "AUTH_RATE_LIMIT_RPM", "PUBLIC_ORDER_RATE_LIMIT_RPM", "TRUSTED_PROXIES",
 		"HTTP_READ_TIMEOUT", "HTTP_WRITE_TIMEOUT", "HTTP_IDLE_TIMEOUT",
 		"JWT_ACCESS_SECRET", "JWT_ACCESS_TTL", "JWT_REFRESH_TTL",
 		"SEED_ADMIN_NAME", "SEED_ADMIN_EMAIL", "SEED_ADMIN_PASSWORD",
@@ -52,6 +52,7 @@ func TestLoad_AllDefaults(t *testing.T) {
 	assert.Equal(t, []string{"http://localhost:3000", "http://localhost:5173", "wails://wails"}, cfg.AllowedOrigins)
 	assert.Equal(t, 120, cfg.RateLimitRPM)
 	assert.Equal(t, 15, cfg.AuthRateLimitRPM)
+	assert.Equal(t, 20, cfg.PublicOrderRateLimitRPM)
 	assert.Empty(t, cfg.TrustedProxies)
 	assert.Equal(t, 10*time.Second, cfg.ReadTimeout)
 	assert.Equal(t, 30*time.Second, cfg.WriteTimeout)
@@ -89,6 +90,7 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	t.Setenv("CORS_ALLOWED_ORIGINS", "https://doceria.com,https://admin.doceria.com")
 	t.Setenv("RATE_LIMIT_RPM", "60")
 	t.Setenv("AUTH_RATE_LIMIT_RPM", "10")
+	t.Setenv("PUBLIC_ORDER_RATE_LIMIT_RPM", "12")
 	t.Setenv("TRUSTED_PROXIES", "10.0.0.0/8,127.0.0.1")
 	t.Setenv("HTTP_READ_TIMEOUT", "15s")
 	t.Setenv("HTTP_WRITE_TIMEOUT", "45s")
@@ -118,6 +120,7 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	assert.Equal(t, []string{"https://doceria.com", "https://admin.doceria.com"}, cfg.AllowedOrigins)
 	assert.Equal(t, 60, cfg.RateLimitRPM)
 	assert.Equal(t, 10, cfg.AuthRateLimitRPM)
+	assert.Equal(t, 12, cfg.PublicOrderRateLimitRPM)
 	assert.Equal(t, []string{"10.0.0.0/8", "127.0.0.1"}, cfg.TrustedProxies)
 	assert.Equal(t, 15*time.Second, cfg.ReadTimeout)
 	assert.Equal(t, 45*time.Second, cfg.WriteTimeout)
@@ -606,6 +609,23 @@ func TestLoad_Phase5RealtimeAndReservationValidation(t *testing.T) {
 		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
 		t.Setenv("SSE_CLIENT_BUFFER_SIZE", "large")
 
+		_, err := config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "parse environment config")
+	})
+
+	t.Run("PUBLIC_ORDER_RATE_LIMIT_RPM <= 0 and non-numeric rejected", func(t *testing.T) {
+		for _, val := range []string{"0", "-1"} {
+			t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+			t.Setenv("PUBLIC_ORDER_RATE_LIMIT_RPM", val)
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid PUBLIC_ORDER_RATE_LIMIT_RPM")
+		}
+
+		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+		t.Setenv("PUBLIC_ORDER_RATE_LIMIT_RPM", "many")
 		_, err := config.Load()
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "parse environment config")
