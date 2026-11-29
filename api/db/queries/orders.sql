@@ -195,3 +195,43 @@ WHERE status = 'novo'
 ORDER BY reservation_expires_at ASC, id ASC
 LIMIT sqlc.arg('limit')
 FOR UPDATE SKIP LOCKED;
+
+-- name: ScrubOrderCustomerPIIByCustomerID :exec
+UPDATE orders
+SET
+    customer_name = $2,
+    customer_phone = '',
+    customer_email = '',
+    delivery_address = CASE
+        WHEN delivery_address IS NULL THEN NULL
+        ELSE jsonb_build_object(
+            'street', 'Anonimizado',
+            'number', 'S/N',
+            'complement', '',
+            'neighborhood', COALESCE(delivery_address->>'neighborhood', ''),
+            'city', COALESCE(delivery_address->>'city', ''),
+            'state', COALESCE(delivery_address->>'state', ''),
+            'zip_code', COALESCE(delivery_address->>'zip_code', ''),
+            'reference', ''
+        )
+    END,
+    updated_at = NOW()
+WHERE customer_id = $1;
+
+-- name: ScrubDeliveryAddressSnapshotByCustomerID :exec
+UPDATE deliveries d
+SET
+    address_snapshot = jsonb_build_object(
+        'street', 'Anonimizado',
+        'number', 'S/N',
+        'complement', '',
+        'neighborhood', COALESCE(d.address_snapshot->>'neighborhood', ''),
+        'city', COALESCE(d.address_snapshot->>'city', ''),
+        'state', COALESCE(d.address_snapshot->>'state', ''),
+        'zip_code', COALESCE(d.address_snapshot->>'zip_code', ''),
+        'reference', ''
+    ),
+    updated_at = NOW()
+FROM orders o
+WHERE d.order_id = o.id
+  AND o.customer_id = $1;

@@ -456,6 +456,8 @@ type Order struct {
 	CancelledAt          *time.Time
 	Items                []OrderItem
 	LowStockAlerts       []StockAlert
+	Payment              *PaymentSummary
+	Delivery             *DeliverySummary
 	CreatedAt            time.Time
 	UpdatedAt            time.Time
 }

@@ -25,7 +25,7 @@ func TestAdminOrderHandlers(t *testing.T) {
 		status := oapi.OrderStatusNovo
 		origin := oapi.OrderOriginWeb
 		pm := oapi.PixOnline
-		ps := oapi.Pendente
+		ps := oapi.PaymentStatusPendente
 		page := 2
 		pageSize := 10
 

@@ -115,6 +115,8 @@ func setupOrdersTestEnv(t *testing.T) *ordersTestEnv {
 		DefaultPixReservationTTL: cfg.PixReservationTTL,
 	}, log)
 	require.NoError(t, err)
+	deliverySvc, err := service.NewDeliveryService(pool, bridge, log)
+	require.NoError(t, err)
 
 	worker, err := service.NewReservationWorker(pool, bridge, service.ReservationWorkerConfig{
 		Interval:  cfg.ReservationExpirationInterval,
@@ -130,6 +132,7 @@ func setupOrdersTestEnv(t *testing.T) *ordersTestEnv {
 		Catalog:              catalogSvc,
 		Inventory:            inventorySvc,
 		Orders:               orderSvc,
+		Deliveries:           deliverySvc,
 		Realtime:             broker,
 		SSEHeartbeatInterval: cfg.SSEHeartbeatInterval,
 		MaxUploadBytes:       cfg.StorageMaxUploadBytes,
@@ -260,6 +263,17 @@ func TestOrdersEndToEnd_Integration(t *testing.T) {
 		"accepted_payment_methods":    []string{"pix_online", "cartao_entrega", "dinheiro_entrega", "pagamento_retirada"},
 	})
 	require.Equal(t, http.StatusOK, rec.Code)
+
+	// Cadastra zona de entrega ativa (taxa 0 para manter totais dos cenários existentes).
+	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/delivery-zones", env.adminToken, map[string]any{
+		"neighborhood":      "Centro",
+		"cep_start":         "01000-000",
+		"cep_end":           "01399-999",
+		"fee_cents":         0,
+		"estimated_minutes": 30,
+		"active":            true,
+	})
+	require.Equal(t, http.StatusCreated, rec.Code)
 
 	// Cria categoria, material, produto pronta_entrega (com receita + lote) e produto sob_encomenda (com receita).
 	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/categories", env.adminToken, map[string]any{
@@ -527,7 +541,7 @@ func TestOrdersEndToEnd_Integration(t *testing.T) {
 	var deliveredOrder oapi.OrderResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &deliveredOrder))
 	assert.Equal(t, oapi.OrderStatusEntregue, deliveredOrder.Status)
-	assert.Equal(t, oapi.Pago, deliveredOrder.PaymentStatus)
+	assert.Equal(t, oapi.PaymentStatusPago, deliveredOrder.PaymentStatus)
 
 	// 7) Criação via balcão + cancelamento pós-confirmação com restock vs loss.
 	rec = doJSONRequest(t, router, http.MethodPost, "/api/v1/admin/orders", env.atendenteToken, map[string]any{
@@ -617,7 +631,7 @@ func TestOrdersEndToEnd_Integration(t *testing.T) {
 	var expiredOrder oapi.OrderResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &expiredOrder))
 	assert.Equal(t, oapi.OrderStatusCancelado, expiredOrder.Status)
-	assert.Equal(t, oapi.Expirado, expiredOrder.PaymentStatus)
+	assert.Equal(t, oapi.PaymentStatusExpirado, expiredOrder.PaymentStatus)
 
 	// 9) Verifica se o stream SSE ao vivo recebeu order.created, order.updated, stock.low e order.expired.
 	seenTypes := make(map[string]bool)

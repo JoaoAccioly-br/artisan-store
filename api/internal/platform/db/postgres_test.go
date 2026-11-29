@@ -152,7 +152,7 @@ func TestPostgres_Integration(t *testing.T) {
 
 	require.NoError(t, pool.Ping(ctx))
 
-	// Aplica todas as migrations (00001_init, 00002_users, 00003_catalog, 00004_inventory_production, 00005_orders) e valida estrutura e seeds.
+	// Aplica todas as migrations (00001_init .. 00006_deliveries_customers_payments) e valida estrutura e seeds.
 	require.NoError(t, db.MigrateUp(ctx, pool))
 
 	var value string
@@ -177,18 +177,53 @@ func TestPostgres_Integration(t *testing.T) {
 		"order_items",
 		"order_stock_reservations",
 		"order_idempotency_keys",
+		"customers",
+		"customer_addresses",
+		"delivery_zones",
+		"deliveries",
+		"payments",
 	}
 	for _, tbl := range allTables {
 		assert.True(t, tableExists(t, ctx, pool, tbl), "expected table %s to exist", tbl)
 	}
 	assert.True(t, constraintExists(t, ctx, pool, "stock_movements", "fk_stock_movements_order_id"))
+	assert.True(t, constraintExists(t, ctx, pool, "orders", "fk_orders_customer_id"))
+	assert.True(t, constraintExists(t, ctx, pool, "delivery_zones", "chk_delivery_zones_cep_range"))
 	assertCatalogSeedSingleton(t, ctx, pool)
 
 	// Reaplicação idempotente.
 	require.NoError(t, db.MigrateUp(ctx, pool))
 	assertCatalogSeedSingleton(t, ctx, pool)
 
-	// Passo 1 MigrateDown: reverte apenas 00005_orders.sql.
+	// Passo 1 MigrateDown: reverte apenas 00006_deliveries_customers_payments.sql.
+	require.NoError(t, db.MigrateDown(ctx, pool))
+	for _, tbl := range []string{"payments", "deliveries", "delivery_zones", "customer_addresses", "customers"} {
+		assert.False(t, tableExists(t, ctx, pool, tbl), "expected table %s to be dropped", tbl)
+	}
+	assert.False(t, constraintExists(t, ctx, pool, "orders", "fk_orders_customer_id"))
+	for _, tbl := range []string{
+		"order_idempotency_keys",
+		"order_stock_reservations",
+		"order_items",
+		"orders",
+		"stock_movements",
+		"production_batches",
+		"recipe_items",
+		"recipes",
+		"materials",
+		"suppliers",
+		"product_variants",
+		"products",
+		"categories",
+		"store_settings",
+		"refresh_tokens",
+		"users",
+		"system_metadata",
+	} {
+		assert.True(t, tableExists(t, ctx, pool, tbl), "expected table %s to remain", tbl)
+	}
+
+	// Passo 2 MigrateDown: reverte apenas 00005_orders.sql.
 	require.NoError(t, db.MigrateDown(ctx, pool))
 	for _, tbl := range []string{"order_idempotency_keys", "order_stock_reservations", "order_items", "orders"} {
 		assert.False(t, tableExists(t, ctx, pool, tbl), "expected table %s to be dropped", tbl)
@@ -212,7 +247,7 @@ func TestPostgres_Integration(t *testing.T) {
 		assert.True(t, tableExists(t, ctx, pool, tbl), "expected table %s to remain", tbl)
 	}
 
-	// Passo 2 MigrateDown: reverte apenas 00004_inventory_production.sql.
+	// Passo 3 MigrateDown: reverte apenas 00004_inventory_production.sql.
 	require.NoError(t, db.MigrateDown(ctx, pool))
 	for _, tbl := range []string{"stock_movements", "production_batches", "recipe_items", "recipes", "materials", "suppliers"} {
 		assert.False(t, tableExists(t, ctx, pool, tbl), "expected table %s to be dropped", tbl)
@@ -221,7 +256,7 @@ func TestPostgres_Integration(t *testing.T) {
 		assert.True(t, tableExists(t, ctx, pool, tbl), "expected table %s to remain", tbl)
 	}
 
-	// Passo 3 MigrateDown: reverte apenas 00003_catalog.sql.
+	// Passo 4 MigrateDown: reverte apenas 00003_catalog.sql.
 	require.NoError(t, db.MigrateDown(ctx, pool))
 	assert.False(t, tableExists(t, ctx, pool, "product_variants"))
 	assert.False(t, tableExists(t, ctx, pool, "products"))
@@ -231,13 +266,13 @@ func TestPostgres_Integration(t *testing.T) {
 	assert.True(t, tableExists(t, ctx, pool, "users"))
 	assert.True(t, tableExists(t, ctx, pool, "system_metadata"))
 
-	// Passo 4 MigrateDown: reverte apenas 00002_users.sql.
+	// Passo 5 MigrateDown: reverte apenas 00002_users.sql.
 	require.NoError(t, db.MigrateDown(ctx, pool))
 	assert.False(t, tableExists(t, ctx, pool, "refresh_tokens"))
 	assert.False(t, tableExists(t, ctx, pool, "users"))
 	assert.True(t, tableExists(t, ctx, pool, "system_metadata"))
 
-	// Passo 5 MigrateDown: reverte 00001_init.sql.
+	// Passo 6 MigrateDown: reverte 00001_init.sql.
 	require.NoError(t, db.MigrateDown(ctx, pool))
 	assert.False(t, tableExists(t, ctx, pool, "system_metadata"))
 
@@ -247,6 +282,7 @@ func TestPostgres_Integration(t *testing.T) {
 		assert.True(t, tableExists(t, ctx, pool, tbl), "expected table %s to exist after re-up", tbl)
 	}
 	assert.True(t, constraintExists(t, ctx, pool, "stock_movements", "fk_stock_movements_order_id"))
+	assert.True(t, constraintExists(t, ctx, pool, "orders", "fk_orders_customer_id"))
 	assertCatalogSeedSingleton(t, ctx, pool)
 
 	// Pool fechado deve falhar nas operações de migration.

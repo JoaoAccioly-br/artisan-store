@@ -279,4 +279,75 @@ func TestRouter_SecurityHardening(t *testing.T) {
 		router.ServeHTTP(recStatus, reqStatus)
 		assert.Equal(t, http.StatusForbidden, recStatus.Code)
 	})
+
+	t.Run("enforces RBAC on Phase 6 endpoints and rejects missing webhook signature with 401", func(t *testing.T) {
+		cfg := &config.Config{
+			AppEnv:       "development",
+			RateLimitRPM: 100,
+		}
+		router := apphttp.NewRouter(cfg, log, apphttp.RouterDeps{JWTManager: jwtManager})
+
+		atendenteToken, _, tokErr := jwtManager.GenerateAccessToken(domain.User{
+			ID:    uuid.New(),
+			Email: "atendente@doceria.com",
+			Role:  domain.RoleAtendente,
+		})
+		require.NoError(t, tokErr)
+
+		cozinhaToken, _, tokErr := jwtManager.GenerateAccessToken(domain.User{
+			ID:    uuid.New(),
+			Email: "cozinha@doceria.com",
+			Role:  domain.RoleCozinha,
+		})
+		require.NoError(t, tokErr)
+
+		entregadorToken, _, tokErr := jwtManager.GenerateAccessToken(domain.User{
+			ID:    uuid.New(),
+			Email: "entregador@doceria.com",
+			Role:  domain.RoleEntregador,
+		})
+		require.NoError(t, tokErr)
+
+		// Missing X-Webhook-Signature -> 401 INVALID_WEBHOOK_SIGNATURE
+		whReq := httptest.NewRequest(http.MethodPost, "/api/v1/public/payments/pix/webhook", strings.NewReader(`{"txid":"ART1","status":"paid","amount_cents":100}`))
+		whReq.Header.Set("Content-Type", "application/json")
+		whRec := httptest.NewRecorder()
+		router.ServeHTTP(whRec, whReq)
+		assert.Equal(t, http.StatusUnauthorized, whRec.Code)
+		var whErr oapi.ErrorResponse
+		require.NoError(t, json.Unmarshal(whRec.Body.Bytes(), &whErr))
+		require.NotNil(t, whErr.Error.Details)
+		assert.Equal(t, "INVALID_WEBHOOK_SIGNATURE", (*whErr.Error.Details)["reason"])
+
+		forbiddenCases := []struct {
+			name   string
+			token  string
+			method string
+			path   string
+			body   string
+		}{
+			{name: "atendente cannot create delivery zone", token: atendenteToken, method: http.MethodPost, path: "/api/v1/admin/delivery-zones", body: `{"neighborhood":"Centro","fee_cents":500,"estimated_minutes":30}`},
+			{name: "atendente cannot anonymize customer", token: atendenteToken, method: http.MethodPost, path: "/api/v1/admin/customers/" + uuid.NewString() + "/anonymize", body: `{}`},
+			{name: "atendente cannot access sales report", token: atendenteToken, method: http.MethodGet, path: "/api/v1/admin/reports/sales"},
+			{name: "atendente cannot access stock report", token: atendenteToken, method: http.MethodGet, path: "/api/v1/admin/reports/stock"},
+			{name: "cozinha cannot access deliveries", token: cozinhaToken, method: http.MethodGet, path: "/api/v1/admin/deliveries"},
+			{name: "cozinha cannot access customers", token: cozinhaToken, method: http.MethodGet, path: "/api/v1/admin/customers"},
+			{name: "cozinha cannot access margins report", token: cozinhaToken, method: http.MethodGet, path: "/api/v1/admin/reports/margins"},
+			{name: "entregador cannot assign driver", token: entregadorToken, method: http.MethodPost, path: "/api/v1/admin/deliveries/" + uuid.NewString() + "/assign", body: `{"driver_id":"` + uuid.NewString() + `"}`},
+			{name: "entregador cannot access order payments", token: entregadorToken, method: http.MethodGet, path: "/api/v1/admin/orders/" + uuid.NewString() + "/payments"},
+		}
+
+		for _, tc := range forbiddenCases {
+			t.Run(tc.name, func(t *testing.T) {
+				req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+				req.Header.Set("Authorization", "Bearer "+tc.token)
+				if tc.body != "" {
+					req.Header.Set("Content-Type", "application/json")
+				}
+				rec := httptest.NewRecorder()
+				router.ServeHTTP(rec, req)
+				assert.Equal(t, http.StatusForbidden, rec.Code)
+			})
+		}
+	})
 }

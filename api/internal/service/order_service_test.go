@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"sort"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -71,6 +72,10 @@ type fakeOrderState struct {
 	reservations    map[uuid.UUID]sqlc.OrderStockReservation
 	idempotencyKeys map[string]sqlc.OrderIdempotencyKey
 	stockMovements  []sqlc.StockMovement
+	deliveryZones   map[uuid.UUID]sqlc.DeliveryZone
+	customers       map[uuid.UUID]sqlc.Customer
+	deliveries      map[uuid.UUID]sqlc.Delivery
+	payments        map[uuid.UUID]sqlc.Payment
 	nextOrderNumber int64
 }
 
@@ -98,6 +103,10 @@ func newFakeOrderDB() *fakeOrderDB {
 			orderItems:      make(map[uuid.UUID][]sqlc.OrderItem),
 			reservations:    make(map[uuid.UUID]sqlc.OrderStockReservation),
 			idempotencyKeys: make(map[string]sqlc.OrderIdempotencyKey),
+			deliveryZones:   make(map[uuid.UUID]sqlc.DeliveryZone),
+			customers:       make(map[uuid.UUID]sqlc.Customer),
+			deliveries:      make(map[uuid.UUID]sqlc.Delivery),
+			payments:        make(map[uuid.UUID]sqlc.Payment),
 			nextOrderNumber: 1000,
 		},
 	}
@@ -116,6 +125,10 @@ func cloneFakeOrderState(src fakeOrderState) fakeOrderState {
 		reservations:    make(map[uuid.UUID]sqlc.OrderStockReservation, len(src.reservations)),
 		idempotencyKeys: make(map[string]sqlc.OrderIdempotencyKey, len(src.idempotencyKeys)),
 		stockMovements:  append([]sqlc.StockMovement(nil), src.stockMovements...),
+		deliveryZones:   make(map[uuid.UUID]sqlc.DeliveryZone, len(src.deliveryZones)),
+		customers:       make(map[uuid.UUID]sqlc.Customer, len(src.customers)),
+		deliveries:      make(map[uuid.UUID]sqlc.Delivery, len(src.deliveries)),
+		payments:        make(map[uuid.UUID]sqlc.Payment, len(src.payments)),
 		nextOrderNumber: src.nextOrderNumber,
 	}
 	for k, v := range src.products {
@@ -144,6 +157,18 @@ func cloneFakeOrderState(src fakeOrderState) fakeOrderState {
 	}
 	for k, v := range src.idempotencyKeys {
 		dst.idempotencyKeys[k] = v
+	}
+	for k, v := range src.deliveryZones {
+		dst.deliveryZones[k] = v
+	}
+	for k, v := range src.customers {
+		dst.customers[k] = v
+	}
+	for k, v := range src.deliveries {
+		dst.deliveries[k] = v
+	}
+	for k, v := range src.payments {
+		dst.payments[k] = v
 	}
 	return dst
 }
@@ -205,6 +230,30 @@ func (db *fakeOrderDB) ListOrders(ctx context.Context, arg sqlc.ListOrdersParams
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	return (&fakeOrderTx{db: db}).ListOrders(ctx, arg)
+}
+
+func (db *fakeOrderDB) GetLatestPaymentByOrderID(ctx context.Context, orderID uuid.UUID) (sqlc.Payment, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return (&fakeOrderTx{db: db}).GetLatestPaymentByOrderID(ctx, orderID)
+}
+
+func (db *fakeOrderDB) ListLatestPaymentsByOrderIDs(ctx context.Context, orderIDs []uuid.UUID) ([]sqlc.Payment, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return (&fakeOrderTx{db: db}).ListLatestPaymentsByOrderIDs(ctx, orderIDs)
+}
+
+func (db *fakeOrderDB) GetDeliveryByOrderID(ctx context.Context, orderID uuid.UUID) (sqlc.Delivery, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return (&fakeOrderTx{db: db}).GetDeliveryByOrderID(ctx, orderID)
+}
+
+func (db *fakeOrderDB) ListDeliveriesByOrderIDs(ctx context.Context, orderIDs []uuid.UUID) ([]sqlc.Delivery, error) {
+	db.mu.Lock()
+	defer db.mu.Unlock()
+	return (&fakeOrderTx{db: db}).ListDeliveriesByOrderIDs(ctx, orderIDs)
 }
 
 type fakeOrderTx struct {
@@ -563,6 +612,243 @@ func (tx *fakeOrderTx) ListOrders(_ context.Context, arg sqlc.ListOrdersParams) 
 	return all[off:end], nil
 }
 
+func (tx *fakeOrderTx) ListActiveDeliveryZones(_ context.Context) ([]sqlc.DeliveryZone, error) {
+	out := make([]sqlc.DeliveryZone, 0, len(tx.db.state.deliveryZones))
+	for _, z := range tx.db.state.deliveryZones {
+		if z.Active {
+			out = append(out, z)
+		}
+	}
+	return out, nil
+}
+
+func (tx *fakeOrderTx) GetActiveCustomerByNormalizedPhone(_ context.Context, phone string) (sqlc.Customer, error) {
+	for _, c := range tx.db.state.customers {
+		if !c.AnonymizedAt.Valid && domain.NormalizePhoneDigits(c.Phone) == phone && phone != "" {
+			return c, nil
+		}
+	}
+	return sqlc.Customer{}, pgx.ErrNoRows
+}
+
+func (tx *fakeOrderTx) GetActiveCustomerByEmail(_ context.Context, email string) (sqlc.Customer, error) {
+	for _, c := range tx.db.state.customers {
+		if !c.AnonymizedAt.Valid && c.Email != "" && strings.EqualFold(c.Email, email) {
+			return c, nil
+		}
+	}
+	return sqlc.Customer{}, pgx.ErrNoRows
+}
+
+func (tx *fakeOrderTx) GetCustomerByID(_ context.Context, id uuid.UUID) (sqlc.Customer, error) {
+	c, ok := tx.db.state.customers[id]
+	if !ok {
+		return sqlc.Customer{}, pgx.ErrNoRows
+	}
+	return c, nil
+}
+
+func (tx *fakeOrderTx) CreateCustomer(_ context.Context, arg sqlc.CreateCustomerParams) (sqlc.Customer, error) {
+	now := time.Now().UTC()
+	c := sqlc.Customer{
+		ID:        arg.ID,
+		Name:      arg.Name,
+		Phone:     arg.Phone,
+		Email:     arg.Email,
+		Notes:     arg.Notes,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	tx.db.state.customers[c.ID] = c
+	return c, nil
+}
+
+func (tx *fakeOrderTx) CreateCustomerIfNotExists(_ context.Context, arg sqlc.CreateCustomerIfNotExistsParams) (sqlc.Customer, error) {
+	phoneDigits := domain.NormalizePhoneDigits(arg.Phone)
+	for _, c := range tx.db.state.customers {
+		if c.AnonymizedAt.Valid {
+			continue
+		}
+		if phoneDigits != "" && domain.NormalizePhoneDigits(c.Phone) == phoneDigits {
+			return sqlc.Customer{}, pgx.ErrNoRows
+		}
+		if arg.Email != "" && c.Email != "" && strings.EqualFold(c.Email, arg.Email) {
+			return sqlc.Customer{}, pgx.ErrNoRows
+		}
+	}
+	now := time.Now().UTC()
+	c := sqlc.Customer{
+		ID:        arg.ID,
+		Name:      arg.Name,
+		Phone:     arg.Phone,
+		Email:     arg.Email,
+		Notes:     arg.Notes,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	tx.db.state.customers[c.ID] = c
+	return c, nil
+}
+
+func (tx *fakeOrderTx) CreateDelivery(_ context.Context, arg sqlc.CreateDeliveryParams) (sqlc.Delivery, error) {
+	now := time.Now().UTC()
+	d := sqlc.Delivery{
+		ID:               arg.ID,
+		OrderID:          arg.OrderID,
+		DriverID:         arg.DriverID,
+		DeliveryZoneID:   arg.DeliveryZoneID,
+		AddressSnapshot:  arg.AddressSnapshot,
+		Status:           arg.Status,
+		FeeCents:         arg.FeeCents,
+		EstimatedMinutes: arg.EstimatedMinutes,
+		FailureReason:    arg.FailureReason,
+		CreatedAt:        now,
+		UpdatedAt:        now,
+	}
+	tx.db.state.deliveries[d.ID] = d
+	return d, nil
+}
+
+func (tx *fakeOrderTx) GetDeliveryByOrderID(_ context.Context, orderID uuid.UUID) (sqlc.Delivery, error) {
+	for _, d := range tx.db.state.deliveries {
+		if d.OrderID == orderID {
+			return d, nil
+		}
+	}
+	return sqlc.Delivery{}, pgx.ErrNoRows
+}
+
+func (tx *fakeOrderTx) GetDeliveryByOrderIDForUpdate(ctx context.Context, orderID uuid.UUID) (sqlc.Delivery, error) {
+	return tx.GetDeliveryByOrderID(ctx, orderID)
+}
+
+func (tx *fakeOrderTx) ListDeliveriesByOrderIDs(_ context.Context, orderIDs []uuid.UUID) ([]sqlc.Delivery, error) {
+	set := make(map[uuid.UUID]struct{}, len(orderIDs))
+	for _, id := range orderIDs {
+		set[id] = struct{}{}
+	}
+	var out []sqlc.Delivery
+	for _, d := range tx.db.state.deliveries {
+		if _, ok := set[d.OrderID]; ok {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+func (tx *fakeOrderTx) UpdateDeliveryStatus(_ context.Context, arg sqlc.UpdateDeliveryStatusParams) (sqlc.Delivery, error) {
+	d, ok := tx.db.state.deliveries[arg.ID]
+	if !ok {
+		return sqlc.Delivery{}, pgx.ErrNoRows
+	}
+	d.Status = arg.Status
+	d.FailureReason = arg.FailureReason
+	d.DispatchedAt = arg.DispatchedAt
+	d.DeliveredAt = arg.DeliveredAt
+	d.UpdatedAt = time.Now().UTC()
+	tx.db.state.deliveries[d.ID] = d
+	return d, nil
+}
+
+func (tx *fakeOrderTx) CreatePayment(_ context.Context, arg sqlc.CreatePaymentParams) (sqlc.Payment, error) {
+	now := time.Now().UTC()
+	p := sqlc.Payment{
+		ID:            arg.ID,
+		OrderID:       arg.OrderID,
+		Provider:      arg.Provider,
+		Method:        arg.Method,
+		Status:        arg.Status,
+		AmountCents:   arg.AmountCents,
+		Txid:          arg.Txid,
+		ExternalRef:   arg.ExternalRef,
+		QrCodePayload: arg.QrCodePayload,
+		ExpiresAt:     arg.ExpiresAt,
+		PaidAt:        arg.PaidAt,
+		RefundedAt:    arg.RefundedAt,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	tx.db.state.payments[p.ID] = p
+	return p, nil
+}
+
+func (tx *fakeOrderTx) GetLatestPaymentByOrderID(_ context.Context, orderID uuid.UUID) (sqlc.Payment, error) {
+	var (
+		best  sqlc.Payment
+		found bool
+	)
+	for _, p := range tx.db.state.payments {
+		if p.OrderID != orderID {
+			continue
+		}
+		if !found || p.CreatedAt.After(best.CreatedAt) {
+			best = p
+			found = true
+		}
+	}
+	if !found {
+		return sqlc.Payment{}, pgx.ErrNoRows
+	}
+	return best, nil
+}
+
+func (tx *fakeOrderTx) ListLatestPaymentsByOrderIDs(ctx context.Context, orderIDs []uuid.UUID) ([]sqlc.Payment, error) {
+	var out []sqlc.Payment
+	for _, oid := range orderIDs {
+		if p, err := tx.GetLatestPaymentByOrderID(ctx, oid); err == nil {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (tx *fakeOrderTx) ListPaidPaymentsByOrderIDForUpdate(_ context.Context, orderID uuid.UUID) ([]sqlc.Payment, error) {
+	var out []sqlc.Payment
+	for _, p := range tx.db.state.payments {
+		if p.OrderID == orderID && p.Status == string(domain.PaymentRecordStatusPaid) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+func (tx *fakeOrderTx) MarkPaymentRefunded(_ context.Context, arg sqlc.MarkPaymentRefundedParams) (sqlc.Payment, error) {
+	p, ok := tx.db.state.payments[arg.ID]
+	if !ok {
+		return sqlc.Payment{}, pgx.ErrNoRows
+	}
+	p.Status = string(domain.PaymentRecordStatusRefunded)
+	p.RefundedAt = arg.RefundedAt
+	p.UpdatedAt = time.Now().UTC()
+	tx.db.state.payments[p.ID] = p
+	return p, nil
+}
+
+func (tx *fakeOrderTx) ExpirePendingPaymentsByOrderID(_ context.Context, orderID uuid.UUID) error {
+	for id, p := range tx.db.state.payments {
+		if p.OrderID == orderID && p.Status == string(domain.PaymentRecordStatusPending) {
+			p.Status = string(domain.PaymentRecordStatusExpired)
+			p.UpdatedAt = time.Now().UTC()
+			tx.db.state.payments[id] = p
+		}
+	}
+	return nil
+}
+
+func (tx *fakeOrderTx) MarkNonPixPendingPaymentsPaidByOrderID(_ context.Context, arg sqlc.MarkNonPixPendingPaymentsPaidByOrderIDParams) error {
+	for id, p := range tx.db.state.payments {
+		if p.OrderID == arg.OrderID &&
+			p.Status == string(domain.PaymentRecordStatusPending) &&
+			p.Method != string(domain.PaymentMethodPixOnline) {
+			p.Status = string(domain.PaymentRecordStatusPaid)
+			p.PaidAt = arg.PaidAt
+			p.UpdatedAt = time.Now().UTC()
+			tx.db.state.payments[id] = p
+		}
+	}
+	return nil
+}
+
 type seededOrderCatalog struct {
 	readyProdID    uuid.UUID
 	readyVarID     uuid.UUID
@@ -660,6 +946,17 @@ func seedFakeOrderCatalog(db *fakeOrderDB) seededOrderCatalog {
 	db.state.recipeItems[madeRecID] = []sqlc.RecipeItem{
 		{ID: uuid.New(), RecipeID: madeRecID, MaterialID: matSugarID, QuantityMilli: 300_000},
 		{ID: uuid.New(), RecipeID: madeRecID, MaterialID: matChocolateID, QuantityMilli: 200_000},
+	}
+
+	zoneID := uuid.New()
+	db.state.deliveryZones[zoneID] = sqlc.DeliveryZone{
+		ID:               zoneID,
+		Neighborhood:     "Centro",
+		CepStart:         "01000000",
+		CepEnd:           "01999999",
+		FeeCents:         0,
+		EstimatedMinutes: 30,
+		Active:           true,
 	}
 
 	return seededOrderCatalog{

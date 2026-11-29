@@ -147,6 +147,45 @@ func NewIdempotencyConflictError(message string) *Error {
 	}
 }
 
+// NewDeliveryZoneNotCoveredError cria um erro tipado indicando endereço fora da área de entrega coberta.
+func NewDeliveryZoneNotCoveredError(message string, details map[string]any) *Error {
+	merged := map[string]any{
+		"reason": "DELIVERY_ZONE_NOT_COVERED",
+	}
+	for k, v := range details {
+		merged[k] = v
+	}
+	return &Error{
+		Code:    CodeConflict,
+		Message: message,
+		Details: merged,
+	}
+}
+
+// NewDeliveryInvalidTransitionError cria um erro tipado para transição inválida na máquina de estados de entrega.
+func NewDeliveryInvalidTransitionError(from, to DeliveryStatus) *Error {
+	return &Error{
+		Code:    CodeConflict,
+		Message: fmt.Sprintf("Transição de entrega inválida de %q para %q", from, to),
+		Details: map[string]any{
+			"reason":      "DELIVERY_INVALID_TRANSITION",
+			"from_status": string(from),
+			"to_status":   string(to),
+		},
+	}
+}
+
+// NewInvalidWebhookSignatureError cria um erro tipado para falha na verificação HMAC de webhook.
+func NewInvalidWebhookSignatureError(message string) *Error {
+	return &Error{
+		Code:    CodeUnauthorized,
+		Message: message,
+		Details: map[string]any{
+			"reason": "INVALID_WEBHOOK_SIGNATURE",
+		},
+	}
+}
+
 // NewUnauthorizedError cria um erro de autenticação ausente ou inválida.
 func NewUnauthorizedError(message string) *Error {
 	return &Error{

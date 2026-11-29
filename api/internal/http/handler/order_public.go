@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/joao-accioly/artisan-store/api/internal/domain"
 	"github.com/joao-accioly/artisan-store/api/internal/http/oapi"
@@ -159,7 +160,62 @@ func toOAPIPublicOrder(o domain.Order) oapi.PublicOrderResponse {
 		ConfirmedAt:          o.ConfirmedAt,
 		CancelledAt:          o.CancelledAt,
 		Items:                items,
+		Payment:              toOAPIOrderPaymentSummary(o.Payment),
+		Delivery:             toOAPIOrderDeliverySummary(o.Delivery),
 		CreatedAt:            o.CreatedAt,
 		UpdatedAt:            o.UpdatedAt,
+	}
+}
+
+func toOAPIOrderPaymentSummary(p *domain.PaymentSummary) *oapi.OrderPaymentSummary {
+	if p == nil {
+		return nil
+	}
+	var txid *string
+	if p.TxID != "" {
+		v := p.TxID
+		txid = &v
+	}
+	var provider *string
+	if p.Provider != "" {
+		v := p.Provider
+		provider = &v
+	}
+	var method *oapi.PaymentMethod
+	if p.Method != "" {
+		v := oapi.PaymentMethod(p.Method)
+		method = &v
+	}
+	amount := p.AmountCents
+	return &oapi.OrderPaymentSummary{
+		Id:            p.ID,
+		Provider:      provider,
+		Method:        method,
+		Status:        oapi.PaymentRecordStatus(p.Status),
+		AmountCents:   &amount,
+		Txid:          txid,
+		QrCodePayload: p.QRCodePayload,
+		ExpiresAt:     p.ExpiresAt,
+		PaidAt:        p.PaidAt,
+	}
+}
+
+func toOAPIOrderDeliverySummary(d *domain.DeliverySummary) *oapi.OrderDeliverySummary {
+	if d == nil {
+		return nil
+	}
+	var driverID *openapi_types.UUID
+	if d.DriverID != nil {
+		v := openapi_types.UUID(*d.DriverID)
+		driverID = &v
+	}
+	return &oapi.OrderDeliverySummary{
+		Id:               d.ID,
+		Status:           oapi.DeliveryStatus(d.Status),
+		DriverId:         driverID,
+		FeeCents:         d.FeeCents,
+		EstimatedMinutes: d.EstimatedMinutes,
+		DispatchedAt:     d.DispatchedAt,
+		DeliveredAt:      d.DeliveredAt,
 	}
 }

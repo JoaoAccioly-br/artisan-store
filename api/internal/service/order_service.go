@@ -21,6 +21,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/joao-accioly/artisan-store/api/internal/domain"
+	"github.com/joao-accioly/artisan-store/api/internal/payment"
 	"github.com/joao-accioly/artisan-store/api/internal/repository"
 	"github.com/joao-accioly/artisan-store/api/internal/repository/sqlc"
 )
@@ -67,6 +68,7 @@ type CreateAdminOrderInput struct {
 	PaymentMethod    domain.PaymentMethod
 	ChangeForCents   *int64
 	DeliveryFeeCents int64
+	DeliveryFeeSet   bool
 	DiscountCents    int64
 	Notes            string
 	ScheduledFor     *time.Time
@@ -98,18 +100,20 @@ type CancelOrderInput struct {
 // OrderServiceConfig configura parâmetros padrão do serviço de pedidos.
 type OrderServiceConfig struct {
 	DefaultPixReservationTTL time.Duration
+	PaymentProvider          payment.Provider
 }
 
 type orderTxRunner func(ctx context.Context, fn func(q sqlc.Querier) error) error
 
 // OrderService concentra criação idempotente, reserva híbrida de estoque, máquina de estados e cancelamentos.
 type OrderService struct {
-	queries    sqlc.Querier
-	runInTx    orderTxRunner
-	publisher  OrderEventPublisher
-	defaultTTL time.Duration
-	log        *slog.Logger
-	nowFunc    func() time.Time
+	queries         sqlc.Querier
+	runInTx         orderTxRunner
+	publisher       OrderEventPublisher
+	paymentProvider payment.Provider
+	defaultTTL      time.Duration
+	log             *slog.Logger
+	nowFunc         func() time.Time
 }
 
 // NewOrderService cria uma instância de OrderService validando suas dependências.
@@ -152,13 +156,18 @@ func newOrderServiceWithQuerier(
 	if ttl <= 0 {
 		ttl = defaultPixReservationTTL
 	}
+	provider := cfg.PaymentProvider
+	if provider == nil {
+		provider = payment.NewFakeProvider(payment.FakeProviderConfig{})
+	}
 	return &OrderService{
-		queries:    queries,
-		runInTx:    runInTx,
-		publisher:  publisher,
-		defaultTTL: ttl,
-		log:        log,
-		nowFunc:    time.Now,
+		queries:         queries,
+		runInTx:         runInTx,
+		publisher:       publisher,
+		paymentProvider: provider,
+		defaultTTL:      ttl,
+		log:             log,
+		nowFunc:         time.Now,
 	}
 }
 
@@ -358,6 +367,7 @@ func (s *OrderService) CreateAdminOrder(ctx context.Context, actorID uuid.UUID, 
 			PaymentMethod:    input.PaymentMethod,
 			ChangeForCents:   input.ChangeForCents,
 			DeliveryFeeCents: input.DeliveryFeeCents,
+			DeliveryFeeSet:   input.DeliveryFeeSet,
 			DiscountCents:    input.DiscountCents,
 			Notes:            strings.TrimSpace(input.Notes),
 			ScheduledFor:     input.ScheduledFor,
@@ -405,7 +415,12 @@ func (s *OrderService) GetPublicOrder(ctx context.Context, orderID uuid.UUID, to
 		return nil, domain.NewInternalError("Erro ao carregar itens do pedido", err)
 	}
 
-	order, mapErr := mapSQLCOrder(orderRow, itemRows, nil)
+	paySummary, delSummary, err := loadOrderSummaries(ctx, s.queries, orderID)
+	if err != nil {
+		return nil, err
+	}
+
+	order, mapErr := mapSQLCOrder(orderRow, itemRows, nil, paySummary, delSummary)
 	if mapErr != nil {
 		return nil, domain.NewInternalError("Erro ao decodificar pedido", mapErr)
 	}
@@ -490,29 +505,9 @@ func (s *OrderService) ListOrders(ctx context.Context, filter OrderListFilter, p
 		return nil, domain.PaginationMeta{}, domain.NewInternalError("Erro ao listar pedidos", err)
 	}
 
-	orderIDs := make([]uuid.UUID, 0, len(rows))
-	for _, r := range rows {
-		orderIDs = append(orderIDs, r.ID)
-	}
-
-	itemsByOrder := make(map[uuid.UUID][]sqlc.OrderItem, len(rows))
-	if len(orderIDs) > 0 {
-		itemRows, itemsErr := s.queries.ListOrderItemsByOrderIDs(ctx, orderIDs)
-		if itemsErr != nil {
-			return nil, domain.PaginationMeta{}, domain.NewInternalError("Erro ao carregar itens dos pedidos", itemsErr)
-		}
-		for _, it := range itemRows {
-			itemsByOrder[it.OrderID] = append(itemsByOrder[it.OrderID], it)
-		}
-	}
-
-	orders := make([]domain.Order, 0, len(rows))
-	for _, r := range rows {
-		o, mapErr := mapSQLCOrder(r, itemsByOrder[r.ID], nil)
-		if mapErr != nil {
-			return nil, domain.PaginationMeta{}, domain.NewInternalError("Erro ao decodificar pedido", mapErr)
-		}
-		orders = append(orders, o)
+	orders, err := enrichOrdersBatch(ctx, s.queries, rows)
+	if err != nil {
+		return nil, domain.PaginationMeta{}, err
 	}
 	return orders, domain.NewPaginationMeta(page, pageSize, total), nil
 }
@@ -532,7 +527,12 @@ func (s *OrderService) GetOrder(ctx context.Context, orderID uuid.UUID) (*domain
 		return nil, domain.NewInternalError("Erro ao carregar itens do pedido", err)
 	}
 
-	order, mapErr := mapSQLCOrder(orderRow, itemRows, nil)
+	paySummary, delSummary, err := loadOrderSummaries(ctx, s.queries, orderID)
+	if err != nil {
+		return nil, err
+	}
+
+	order, mapErr := mapSQLCOrder(orderRow, itemRows, nil, paySummary, delSummary)
 	if mapErr != nil {
 		return nil, domain.NewInternalError("Erro ao decodificar pedido", mapErr)
 	}
@@ -595,6 +595,58 @@ func (s *OrderService) UpdateOrderStatus(ctx context.Context, actorID uuid.UUID,
 			payStatus = domain.PaymentStatusPaid
 		}
 
+		if payStatus == domain.PaymentStatusPaid &&
+			orderRow.PaymentStatus == string(domain.PaymentStatusPending) &&
+			orderRow.PaymentMethod != string(domain.PaymentMethodPixOnline) {
+			if payErr := q.MarkNonPixPendingPaymentsPaidByOrderID(ctx, sqlc.MarkNonPixPendingPaymentsPaidByOrderIDParams{
+				OrderID: orderID,
+				PaidAt:  pgtype.Timestamptz{Time: now, Valid: true},
+			}); payErr != nil {
+				return domain.NewInternalError("Erro ao atualizar pagamento do pedido", payErr)
+			}
+		}
+
+		// Sincroniza entrega vinculada quando o pedido avança para saiu_para_entrega ou entregue.
+		if orderRow.OrderType == string(domain.OrderTypeDelivery) &&
+			(input.Status == domain.OrderStatusOutForDelivery || input.Status == domain.OrderStatusDelivered) {
+			delRow, delErr := q.GetDeliveryByOrderIDForUpdate(ctx, orderID)
+			if delErr != nil && !errors.Is(delErr, pgx.ErrNoRows) {
+				return domain.NewInternalError("Erro ao sincronizar entrega do pedido", delErr)
+			}
+			if delErr == nil {
+				dispatchedAt := delRow.DispatchedAt
+				if !dispatchedAt.Valid {
+					dispatchedAt = pgtype.Timestamptz{Time: now, Valid: true}
+				}
+				switch input.Status {
+				case domain.OrderStatusOutForDelivery:
+					if delRow.Status != string(domain.DeliveryStatusOut) && delRow.Status != string(domain.DeliveryStatusDelivered) {
+						if _, updDelErr := q.UpdateDeliveryStatus(ctx, sqlc.UpdateDeliveryStatusParams{
+							ID:            delRow.ID,
+							Status:        string(domain.DeliveryStatusOut),
+							FailureReason: "",
+							DispatchedAt:  dispatchedAt,
+							DeliveredAt:   delRow.DeliveredAt,
+						}); updDelErr != nil {
+							return domain.NewInternalError("Erro ao sincronizar entrega para em_rota", updDelErr)
+						}
+					}
+				case domain.OrderStatusDelivered:
+					if delRow.Status != string(domain.DeliveryStatusDelivered) {
+						if _, updDelErr := q.UpdateDeliveryStatus(ctx, sqlc.UpdateDeliveryStatusParams{
+							ID:            delRow.ID,
+							Status:        string(domain.DeliveryStatusDelivered),
+							FailureReason: "",
+							DispatchedAt:  dispatchedAt,
+							DeliveredAt:   pgtype.Timestamptz{Time: now, Valid: true},
+						}); updDelErr != nil {
+							return domain.NewInternalError("Erro ao sincronizar entrega para entregue", updDelErr)
+						}
+					}
+				}
+			}
+		}
+
 		savedRow, updErr := q.UpdateOrderState(ctx, sqlc.UpdateOrderStateParams{
 			ID:                   orderID,
 			Status:               string(input.Status),
@@ -613,7 +665,12 @@ func (s *OrderService) UpdateOrderStatus(ctx context.Context, actorID uuid.UUID,
 			return domain.NewInternalError("Erro ao carregar itens do pedido", itemsErr)
 		}
 
-		mapped, mapErr := mapSQLCOrder(savedRow, itemRows, alerts)
+		paySummary, delSummary, sumErr := loadOrderSummaries(ctx, q, orderID)
+		if sumErr != nil {
+			return sumErr
+		}
+
+		mapped, mapErr := mapSQLCOrder(savedRow, itemRows, alerts, paySummary, delSummary)
 		if mapErr != nil {
 			return domain.NewInternalError("Erro ao decodificar pedido atualizado", mapErr)
 		}
@@ -656,6 +713,7 @@ func (s *OrderService) CancelOrder(ctx context.Context, actorID uuid.UUID, order
 	var (
 		prevStatus domain.OrderStatus
 		updated    domain.Order
+		refundReqs []payment.RefundRequest
 	)
 
 	txErr := s.runInTx(ctx, func(q sqlc.Querier) error {
@@ -688,6 +746,50 @@ func (s *OrderService) CancelOrder(ctx context.Context, actorID uuid.UUID, order
 			}
 		}
 
+		paidPayments, payListErr := q.ListPaidPaymentsByOrderIDForUpdate(ctx, orderID)
+		if payListErr != nil {
+			return domain.NewInternalError("Erro ao consultar pagamentos do pedido cancelado", payListErr)
+		}
+		for _, pay := range paidPayments {
+			if _, refMarkErr := q.MarkPaymentRefunded(ctx, sqlc.MarkPaymentRefundedParams{
+				ID:         pay.ID,
+				RefundedAt: pgtype.Timestamptz{Time: now, Valid: true},
+			}); refMarkErr != nil {
+				return domain.NewInternalError("Erro ao estornar pagamento do pedido cancelado", refMarkErr)
+			}
+			if pay.Provider != domain.PaymentProviderNameManual && pay.Txid.Valid && pay.Txid.String != "" {
+				refundReqs = append(refundReqs, payment.RefundRequest{
+					TxID:        pay.Txid.String,
+					ExternalRef: pay.ExternalRef.String,
+					AmountCents: pay.AmountCents,
+					Reason:      reason,
+				})
+			}
+		}
+		if expErr := q.ExpirePendingPaymentsByOrderID(ctx, orderID); expErr != nil {
+			return domain.NewInternalError("Erro ao expirar pagamentos pendentes do pedido cancelado", expErr)
+		}
+
+		if orderRow.OrderType == string(domain.OrderTypeDelivery) {
+			delRow, delErr := q.GetDeliveryByOrderIDForUpdate(ctx, orderID)
+			if delErr != nil && !errors.Is(delErr, pgx.ErrNoRows) {
+				return domain.NewInternalError("Erro ao consultar entrega do pedido cancelado", delErr)
+			}
+			if delErr == nil &&
+				delRow.Status != string(domain.DeliveryStatusDelivered) &&
+				delRow.Status != string(domain.DeliveryStatusFailed) {
+				if _, updDelErr := q.UpdateDeliveryStatus(ctx, sqlc.UpdateDeliveryStatusParams{
+					ID:            delRow.ID,
+					Status:        string(domain.DeliveryStatusFailed),
+					FailureReason: "Pedido cancelado",
+					DispatchedAt:  delRow.DispatchedAt,
+					DeliveredAt:   delRow.DeliveredAt,
+				}); updDelErr != nil {
+					return domain.NewInternalError("Erro ao marcar entrega como falhou no cancelamento", updDelErr)
+				}
+			}
+		}
+
 		payStatus := domain.PaymentStatus(orderRow.PaymentStatus)
 		if payStatus == domain.PaymentStatusPaid {
 			payStatus = domain.PaymentStatusRefunded
@@ -711,7 +813,12 @@ func (s *OrderService) CancelOrder(ctx context.Context, actorID uuid.UUID, order
 			return domain.NewInternalError("Erro ao carregar itens do pedido", itemsErr)
 		}
 
-		mapped, mapErr := mapSQLCOrder(savedRow, itemRows, nil)
+		paySummary, delSummary, sumErr := loadOrderSummaries(ctx, q, orderID)
+		if sumErr != nil {
+			return sumErr
+		}
+
+		mapped, mapErr := mapSQLCOrder(savedRow, itemRows, nil, paySummary, delSummary)
 		if mapErr != nil {
 			return domain.NewInternalError("Erro ao decodificar pedido cancelado", mapErr)
 		}
@@ -720,6 +827,16 @@ func (s *OrderService) CancelOrder(ctx context.Context, actorID uuid.UUID, order
 	})
 	if txErr != nil {
 		return nil, txErr
+	}
+
+	for _, req := range refundReqs {
+		if refErr := s.paymentProvider.RefundPixCharge(ctx, req); refErr != nil {
+			s.log.Error("best-effort pix refund failed on order cancel",
+				slog.String("order_id", updated.ID.String()),
+				slog.String("txid", req.TxID),
+				slog.String("error", refErr.Error()),
+			)
+		}
 	}
 
 	s.publisher.PublishOrderUpdated(ctx, OrderUpdatedEvent{
@@ -757,7 +874,11 @@ func (s *OrderService) lookupIdempotencyReplay(ctx context.Context, key, reqHash
 	if err != nil {
 		return nil, false, domain.NewInternalError("Erro ao recuperar itens do pedido idempotente", err)
 	}
-	order, mapErr := mapSQLCOrder(orderRow, itemRows, nil)
+	paySummary, delSummary, err := loadOrderSummaries(ctx, s.queries, row.OrderID)
+	if err != nil {
+		return nil, false, err
+	}
+	order, mapErr := mapSQLCOrder(orderRow, itemRows, nil, paySummary, delSummary)
 	if mapErr != nil {
 		return nil, false, domain.NewInternalError("Erro ao decodificar pedido idempotente", mapErr)
 	}
@@ -775,6 +896,7 @@ type createOrderTxParams struct {
 	PaymentMethod    domain.PaymentMethod
 	ChangeForCents   *int64
 	DeliveryFeeCents int64
+	DeliveryFeeSet   bool
 	DiscountCents    int64
 	Notes            string
 	ScheduledFor     *time.Time
@@ -786,6 +908,63 @@ type createOrderTxParams struct {
 }
 
 func (s *OrderService) createOrderInTx(ctx context.Context, q sqlc.Querier, p createOrderTxParams) (domain.Order, error) {
+	// Resolve/valida zona de entrega antes de adquirir locks de estoque para falhar rápido fora da cobertura.
+	deliveryFeeCents := p.DeliveryFeeCents
+	var (
+		matchedZoneID    *uuid.UUID
+		estimatedMinutes *int32
+	)
+	if p.Type == domain.OrderTypeDelivery {
+		zipDigits, zipErr := domain.NormalizeCEP(p.DeliveryAddress.ZipCode)
+		if zipErr != nil {
+			return domain.Order{}, zipErr
+		}
+		zoneRows, zErr := q.ListActiveDeliveryZones(ctx)
+		if zErr != nil {
+			return domain.Order{}, domain.NewInternalError("Erro ao consultar zonas de entrega", zErr)
+		}
+		matched, found := domain.MatchDeliveryZone(mapSQLCDeliveryZones(zoneRows), zipDigits, p.DeliveryAddress.Neighborhood)
+		if p.RequireOnline {
+			if !found {
+				return domain.Order{}, domain.NewDeliveryZoneNotCoveredError("Endereço fora da área de entrega atendida", map[string]any{
+					"neighborhood": p.DeliveryAddress.Neighborhood,
+					"zip_code":     p.DeliveryAddress.ZipCode,
+				})
+			}
+			deliveryFeeCents = matched.FeeCents
+			matchedZoneID = &matched.ID
+			est := int32(matched.EstimatedMinutes)
+			estimatedMinutes = &est
+		} else if found {
+			matchedZoneID = &matched.ID
+			est := int32(matched.EstimatedMinutes)
+			estimatedMinutes = &est
+			if !p.DeliveryFeeSet {
+				deliveryFeeCents = matched.FeeCents
+			}
+		}
+	}
+
+	customerID := p.CustomerID
+	if customerID != nil {
+		custRow, custErr := q.GetCustomerByID(ctx, *customerID)
+		if custErr != nil {
+			if errors.Is(custErr, pgx.ErrNoRows) {
+				return domain.Order{}, domain.NewNotFoundError("Cliente não encontrado")
+			}
+			return domain.Order{}, domain.NewInternalError("Erro ao consultar cliente do pedido", custErr)
+		}
+		if custRow.AnonymizedAt.Valid {
+			return domain.Order{}, domain.NewConflictError("Cliente anonimizado não pode ser vinculado a novos pedidos")
+		}
+	} else if p.RequireOnline {
+		resolvedID, custErr := resolveOrCreatePublicCustomerTx(ctx, q, p.CustomerName, p.CustomerPhone, p.CustomerEmail)
+		if custErr != nil {
+			return domain.Order{}, custErr
+		}
+		customerID = &resolvedID
+	}
+
 	variantQtyTotals := make(map[uuid.UUID]int, len(p.Items))
 	variantIDs := make([]uuid.UUID, 0, len(p.Items))
 	for _, it := range p.Items {
@@ -999,10 +1178,15 @@ func (s *OrderService) createOrderInTx(ctx context.Context, q sqlc.Querier, p cr
 		subtotalCents += vr.PriceCents * int64(it.Quantity)
 	}
 
-	totalCents := subtotalCents + p.DeliveryFeeCents - p.DiscountCents
+	totalCents := subtotalCents + deliveryFeeCents - p.DiscountCents
 	if totalCents < 0 {
 		return domain.Order{}, domain.NewValidationError("Desconto não pode exceder o subtotal somado à taxa de entrega", map[string]any{
 			"discount_cents": "desconto excede o valor do pedido",
+		})
+	}
+	if p.PaymentMethod == domain.PaymentMethodPixOnline && totalCents <= 0 {
+		return domain.Order{}, domain.NewValidationError("Pagamento via Pix online exige valor total maior que zero", map[string]any{
+			"payment_method": "utilize outra forma de pagamento para pedidos com total zero",
 		})
 	}
 
@@ -1035,7 +1219,7 @@ func (s *OrderService) createOrderInTx(ctx context.Context, q sqlc.Querier, p cr
 	orderRow, err := q.CreateOrder(ctx, sqlc.CreateOrderParams{
 		ID:                   orderID,
 		PublicToken:          publicToken,
-		CustomerID:           toPGTypeUUID(p.CustomerID),
+		CustomerID:           toPGTypeUUID(customerID),
 		CustomerName:         p.CustomerName,
 		CustomerPhone:        p.CustomerPhone,
 		CustomerEmail:        p.CustomerEmail,
@@ -1044,7 +1228,7 @@ func (s *OrderService) createOrderInTx(ctx context.Context, q sqlc.Querier, p cr
 		OrderType:            string(p.Type),
 		Status:               string(domain.OrderStatusNew),
 		SubtotalCents:        subtotalCents,
-		DeliveryFeeCents:     p.DeliveryFeeCents,
+		DeliveryFeeCents:     deliveryFeeCents,
 		DiscountCents:        p.DiscountCents,
 		TotalCents:           totalCents,
 		PaymentMethod:        string(p.PaymentMethod),
@@ -1148,7 +1332,83 @@ func (s *OrderService) createOrderInTx(ctx context.Context, q sqlc.Querier, p cr
 		}
 	}
 
-	return mapSQLCOrder(orderRow, createdItems, nil)
+	var deliverySummary *domain.DeliverySummary
+	if p.Type == domain.OrderTypeDelivery {
+		delID, delIDErr := uuid.NewV7()
+		if delIDErr != nil {
+			return domain.Order{}, domain.NewInternalError("Erro ao gerar identificador da entrega", delIDErr)
+		}
+		var estInt4 pgtype.Int4
+		if estimatedMinutes != nil {
+			estInt4 = pgtype.Int4{Int32: *estimatedMinutes, Valid: true}
+		}
+		delRow, delErr := q.CreateDelivery(ctx, sqlc.CreateDeliveryParams{
+			ID:               delID,
+			OrderID:          orderID,
+			DeliveryZoneID:   toPGTypeUUID(matchedZoneID),
+			AddressSnapshot:  addrBytes,
+			Status:           string(domain.DeliveryStatusPending),
+			FeeCents:         deliveryFeeCents,
+			EstimatedMinutes: estInt4,
+			FailureReason:    "",
+		})
+		if delErr != nil {
+			return domain.Order{}, domain.NewInternalError("Erro ao registrar entrega do pedido", delErr)
+		}
+		deliverySummary = mapSQLCDeliverySummary(delRow)
+	}
+
+	payID, payIDErr := uuid.NewV7()
+	if payIDErr != nil {
+		return domain.Order{}, domain.NewInternalError("Erro ao gerar identificador do pagamento", payIDErr)
+	}
+	var paymentRow sqlc.Payment
+	if p.PaymentMethod == domain.PaymentMethodPixOnline {
+		// Timeout curto para emissão Pix garante atomicidade (rollback se gateway falhar) sem segurar locks indefinidamente.
+		chargeCtx, cancelCharge := context.WithTimeout(ctx, 10*time.Second)
+		charge, chargeErr := s.paymentProvider.CreatePixCharge(chargeCtx, payment.CreatePixChargeRequest{
+			OrderID:     orderRow.ID,
+			OrderNumber: orderRow.OrderNumber,
+			TxID:        payment.GenerateTxID(orderRow.ID),
+			AmountCents: totalCents,
+			ExpiresAt:   resExpiresAt.Time,
+			Description: fmt.Sprintf("Pedido #%d", orderRow.OrderNumber),
+		})
+		cancelCharge()
+		if chargeErr != nil {
+			return domain.Order{}, chargeErr
+		}
+		var extRef pgtype.Text
+		if charge.ExternalRef != "" {
+			extRef = pgtype.Text{String: charge.ExternalRef, Valid: true}
+		}
+		paymentRow, err = q.CreatePayment(ctx, sqlc.CreatePaymentParams{
+			ID:            payID,
+			OrderID:       orderID,
+			Provider:      s.paymentProvider.Name(),
+			Method:        string(p.PaymentMethod),
+			Status:        string(domain.PaymentRecordStatusPending),
+			AmountCents:   totalCents,
+			Txid:          pgtype.Text{String: charge.TxID, Valid: true},
+			ExternalRef:   extRef,
+			QrCodePayload: charge.QRCodePayload,
+			ExpiresAt:     pgtype.Timestamptz{Time: charge.ExpiresAt.UTC(), Valid: true},
+		})
+	} else {
+		paymentRow, err = q.CreatePayment(ctx, sqlc.CreatePaymentParams{
+			ID:          payID,
+			OrderID:     orderID,
+			Provider:    domain.PaymentProviderNameManual,
+			Method:      string(p.PaymentMethod),
+			Status:      string(domain.PaymentRecordStatusPending),
+			AmountCents: totalCents,
+		})
+	}
+	if err != nil {
+		return domain.Order{}, domain.NewInternalError("Erro ao registrar pagamento do pedido", err)
+	}
+
+	return mapSQLCOrder(orderRow, createdItems, nil, mapSQLCPayment(paymentRow).Summary(), deliverySummary)
 }
 
 func commitOrderReservationsTx(ctx context.Context, q sqlc.Querier, orderRow sqlc.Order, actorID *uuid.UUID) ([]domain.StockAlert, error) {
@@ -1679,7 +1939,7 @@ func validateOrderCommonInput(
 			if len(norm.State) != 2 {
 				details["delivery_address.state"] = "UF deve ter 2 letras"
 			}
-			if len(norm.ZipCode) < 8 || len(norm.ZipCode) > 9 {
+			if _, zipErr := domain.NormalizeCEP(norm.ZipCode); zipErr != nil {
 				details["delivery_address.zip_code"] = "CEP inválido"
 			}
 			normalizedAddr = &norm
@@ -1837,7 +2097,82 @@ func maxInt64(a, b int64) int64 {
 	return b
 }
 
-func mapSQLCOrder(row sqlc.Order, itemRows []sqlc.OrderItem, alerts []domain.StockAlert) (domain.Order, error) {
+func loadOrderSummaries(ctx context.Context, q sqlc.Querier, orderID uuid.UUID) (*domain.PaymentSummary, *domain.DeliverySummary, error) {
+	var paySummary *domain.PaymentSummary
+	payRow, err := q.GetLatestPaymentByOrderID(ctx, orderID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, domain.NewInternalError("Erro ao carregar pagamento do pedido", err)
+	}
+	if err == nil {
+		paySummary = mapSQLCPayment(payRow).Summary()
+	}
+
+	var delSummary *domain.DeliverySummary
+	delRow, err := q.GetDeliveryByOrderID(ctx, orderID)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, domain.NewInternalError("Erro ao carregar entrega do pedido", err)
+	}
+	if err == nil {
+		delSummary = mapSQLCDeliverySummary(delRow)
+	}
+
+	return paySummary, delSummary, nil
+}
+
+func enrichOrdersBatch(ctx context.Context, q sqlc.Querier, rows []sqlc.Order) ([]domain.Order, error) {
+	orderIDs := make([]uuid.UUID, 0, len(rows))
+	for _, r := range rows {
+		orderIDs = append(orderIDs, r.ID)
+	}
+
+	itemsByOrder := make(map[uuid.UUID][]sqlc.OrderItem, len(rows))
+	paymentsByOrder := make(map[uuid.UUID]*domain.PaymentSummary, len(rows))
+	deliveriesByOrder := make(map[uuid.UUID]*domain.DeliverySummary, len(rows))
+
+	if len(orderIDs) > 0 {
+		itemRows, itemsErr := q.ListOrderItemsByOrderIDs(ctx, orderIDs)
+		if itemsErr != nil {
+			return nil, domain.NewInternalError("Erro ao carregar itens dos pedidos", itemsErr)
+		}
+		for _, it := range itemRows {
+			itemsByOrder[it.OrderID] = append(itemsByOrder[it.OrderID], it)
+		}
+
+		payRows, payErr := q.ListLatestPaymentsByOrderIDs(ctx, orderIDs)
+		if payErr != nil {
+			return nil, domain.NewInternalError("Erro ao carregar pagamentos dos pedidos", payErr)
+		}
+		for _, p := range payRows {
+			paymentsByOrder[p.OrderID] = mapSQLCPayment(p).Summary()
+		}
+
+		delRows, delErr := q.ListDeliveriesByOrderIDs(ctx, orderIDs)
+		if delErr != nil {
+			return nil, domain.NewInternalError("Erro ao carregar entregas dos pedidos", delErr)
+		}
+		for _, d := range delRows {
+			deliveriesByOrder[d.OrderID] = mapSQLCDeliverySummary(d)
+		}
+	}
+
+	orders := make([]domain.Order, 0, len(rows))
+	for _, r := range rows {
+		o, mapErr := mapSQLCOrder(r, itemsByOrder[r.ID], nil, paymentsByOrder[r.ID], deliveriesByOrder[r.ID])
+		if mapErr != nil {
+			return nil, domain.NewInternalError("Erro ao decodificar pedido", mapErr)
+		}
+		orders = append(orders, o)
+	}
+	return orders, nil
+}
+
+func mapSQLCOrder(
+	row sqlc.Order,
+	itemRows []sqlc.OrderItem,
+	alerts []domain.StockAlert,
+	paymentSummary *domain.PaymentSummary,
+	deliverySummary *domain.DeliverySummary,
+) (domain.Order, error) {
 	var addr *domain.DeliveryAddress
 	if len(row.DeliveryAddress) > 0 && string(row.DeliveryAddress) != "null" {
 		var parsed domain.DeliveryAddress
@@ -1897,6 +2232,8 @@ func mapSQLCOrder(row sqlc.Order, itemRows []sqlc.OrderItem, alerts []domain.Sto
 		CancelledAt:          pgTimestamptzToPtr(row.CancelledAt),
 		Items:                items,
 		LowStockAlerts:       alerts,
+		Payment:              paymentSummary,
+		Delivery:             deliverySummary,
 		CreatedAt:            row.CreatedAt.UTC(),
 		UpdatedAt:            row.UpdatedAt.UTC(),
 	}, nil
