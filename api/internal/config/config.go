@@ -27,35 +27,39 @@ const defaultLocalStoragePublicURL = "http://localhost:8080/uploads"
 
 // Config agrupa todas as configurações da aplicação carregadas via variáveis de ambiente.
 type Config struct {
-	AppEnv                string        `env:"APP_ENV" envDefault:"development"`
-	Host                  string        `env:"API_HOST" envDefault:"0.0.0.0"`
-	Port                  int           `env:"API_PORT" envDefault:"8080"`
-	LogLevel              string        `env:"LOG_LEVEL" envDefault:"info"`
-	DatabaseURL           string        `env:"DATABASE_URL,required"`
-	AutoMigrate           bool          `env:"AUTO_MIGRATE" envDefault:"true"`
-	AllowedOrigins        []string      `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://localhost:5173,wails://wails"`
-	TrustedProxies        []string      `env:"TRUSTED_PROXIES" envSeparator:","`
-	RateLimitRPM          int           `env:"RATE_LIMIT_RPM" envDefault:"120"`
-	AuthRateLimitRPM      int           `env:"AUTH_RATE_LIMIT_RPM" envDefault:"15"`
-	ReadTimeout           time.Duration `env:"HTTP_READ_TIMEOUT" envDefault:"10s"`
-	WriteTimeout          time.Duration `env:"HTTP_WRITE_TIMEOUT" envDefault:"30s"`
-	IdleTimeout           time.Duration `env:"HTTP_IDLE_TIMEOUT" envDefault:"60s"`
-	JWTAccessSecret       string        `env:"JWT_ACCESS_SECRET" envDefault:"change-me-access-secret-min-32-chars-dev-only"`
-	JWTAccessTTL          time.Duration `env:"JWT_ACCESS_TTL" envDefault:"15m"`
-	JWTRefreshTTL         time.Duration `env:"JWT_REFRESH_TTL" envDefault:"168h"`
-	SeedAdminName         string        `env:"SEED_ADMIN_NAME" envDefault:"Administrador"`
-	SeedAdminEmail        string        `env:"SEED_ADMIN_EMAIL" envDefault:""`
-	SeedAdminPassword     string        `env:"SEED_ADMIN_PASSWORD" envDefault:""`
-	StorageDriver         string        `env:"STORAGE_DRIVER" envDefault:"local"`
-	StorageLocalDir       string        `env:"STORAGE_LOCAL_DIR" envDefault:"./uploads"`
-	StoragePublicURL      string        `env:"STORAGE_PUBLIC_URL" envDefault:""`
-	StorageMaxUploadBytes int64         `env:"STORAGE_MAX_UPLOAD_BYTES" envDefault:"5242880"`
-	StorageS3Endpoint     string        `env:"STORAGE_S3_ENDPOINT" envDefault:""`
-	StorageS3Region       string        `env:"STORAGE_S3_REGION" envDefault:"us-east-1"`
-	StorageS3Bucket       string        `env:"STORAGE_S3_BUCKET" envDefault:""`
-	StorageS3AccessKey    string        `env:"STORAGE_S3_ACCESS_KEY" envDefault:""`
-	StorageS3SecretKey    string        `env:"STORAGE_S3_SECRET_KEY" envDefault:""`
-	StorageS3UsePathStyle bool          `env:"STORAGE_S3_USE_PATH_STYLE" envDefault:"false"`
+	AppEnv                        string        `env:"APP_ENV" envDefault:"development"`
+	Host                          string        `env:"API_HOST" envDefault:"0.0.0.0"`
+	Port                          int           `env:"API_PORT" envDefault:"8080"`
+	LogLevel                      string        `env:"LOG_LEVEL" envDefault:"info"`
+	DatabaseURL                   string        `env:"DATABASE_URL,required"`
+	AutoMigrate                   bool          `env:"AUTO_MIGRATE" envDefault:"true"`
+	AllowedOrigins                []string      `env:"CORS_ALLOWED_ORIGINS" envSeparator:"," envDefault:"http://localhost:3000,http://localhost:5173,wails://wails"`
+	TrustedProxies                []string      `env:"TRUSTED_PROXIES" envSeparator:","`
+	RateLimitRPM                  int           `env:"RATE_LIMIT_RPM" envDefault:"120"`
+	AuthRateLimitRPM              int           `env:"AUTH_RATE_LIMIT_RPM" envDefault:"15"`
+	ReadTimeout                   time.Duration `env:"HTTP_READ_TIMEOUT" envDefault:"10s"`
+	WriteTimeout                  time.Duration `env:"HTTP_WRITE_TIMEOUT" envDefault:"30s"`
+	IdleTimeout                   time.Duration `env:"HTTP_IDLE_TIMEOUT" envDefault:"60s"`
+	JWTAccessSecret               string        `env:"JWT_ACCESS_SECRET" envDefault:"change-me-access-secret-min-32-chars-dev-only"`
+	JWTAccessTTL                  time.Duration `env:"JWT_ACCESS_TTL" envDefault:"15m"`
+	JWTRefreshTTL                 time.Duration `env:"JWT_REFRESH_TTL" envDefault:"168h"`
+	SeedAdminName                 string        `env:"SEED_ADMIN_NAME" envDefault:"Administrador"`
+	SeedAdminEmail                string        `env:"SEED_ADMIN_EMAIL" envDefault:""`
+	SeedAdminPassword             string        `env:"SEED_ADMIN_PASSWORD" envDefault:""`
+	StorageDriver                 string        `env:"STORAGE_DRIVER" envDefault:"local"`
+	StorageLocalDir               string        `env:"STORAGE_LOCAL_DIR" envDefault:"./uploads"`
+	StoragePublicURL              string        `env:"STORAGE_PUBLIC_URL" envDefault:""`
+	StorageMaxUploadBytes         int64         `env:"STORAGE_MAX_UPLOAD_BYTES" envDefault:"5242880"`
+	StorageS3Endpoint             string        `env:"STORAGE_S3_ENDPOINT" envDefault:""`
+	StorageS3Region               string        `env:"STORAGE_S3_REGION" envDefault:"us-east-1"`
+	StorageS3Bucket               string        `env:"STORAGE_S3_BUCKET" envDefault:""`
+	StorageS3AccessKey            string        `env:"STORAGE_S3_ACCESS_KEY" envDefault:""`
+	StorageS3SecretKey            string        `env:"STORAGE_S3_SECRET_KEY" envDefault:""`
+	StorageS3UsePathStyle         bool          `env:"STORAGE_S3_USE_PATH_STYLE" envDefault:"false"`
+	PixReservationTTL             time.Duration `env:"PIX_RESERVATION_TTL" envDefault:"15m"`
+	ReservationExpirationInterval time.Duration `env:"RESERVATION_EXPIRATION_INTERVAL" envDefault:"30s"`
+	SSEHeartbeatInterval          time.Duration `env:"SSE_HEARTBEAT_INTERVAL" envDefault:"15s"`
+	SSEClientBufferSize           int           `env:"SSE_CLIENT_BUFFER_SIZE" envDefault:"64"`
 }
 
 // Address retorna o endereço host:port no formato aceito por http.Server.
@@ -88,6 +92,10 @@ func (c Config) LogValue() slog.Value {
 		slog.String("storage_driver", c.StorageDriver),
 		slog.String("storage_s3_access_key", "[REDACTED]"),
 		slog.String("storage_s3_secret_key", "[REDACTED]"),
+		slog.Duration("pix_reservation_ttl", c.PixReservationTTL),
+		slog.Duration("reservation_expiration_interval", c.ReservationExpirationInterval),
+		slog.Duration("sse_heartbeat_interval", c.SSEHeartbeatInterval),
+		slog.Int("sse_client_buffer_size", c.SSEClientBufferSize),
 	)
 }
 
@@ -202,6 +210,19 @@ func Load() (*Config, error) {
 		}
 	default:
 		return nil, fmt.Errorf("invalid STORAGE_DRIVER %q: must be local or s3", cfg.StorageDriver)
+	}
+
+	if cfg.PixReservationTTL <= 0 {
+		return nil, fmt.Errorf("invalid PIX_RESERVATION_TTL: %s", cfg.PixReservationTTL)
+	}
+	if cfg.ReservationExpirationInterval <= 0 {
+		return nil, fmt.Errorf("invalid RESERVATION_EXPIRATION_INTERVAL: %s", cfg.ReservationExpirationInterval)
+	}
+	if cfg.SSEHeartbeatInterval <= 0 {
+		return nil, fmt.Errorf("invalid SSE_HEARTBEAT_INTERVAL: %s", cfg.SSEHeartbeatInterval)
+	}
+	if cfg.SSEClientBufferSize <= 0 {
+		return nil, fmt.Errorf("invalid SSE_CLIENT_BUFFER_SIZE: %d", cfg.SSEClientBufferSize)
 	}
 
 	return &cfg, nil

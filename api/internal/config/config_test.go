@@ -31,6 +31,8 @@ func TestLoad_AllDefaults(t *testing.T) {
 		"STORAGE_MAX_UPLOAD_BYTES", "STORAGE_S3_ENDPOINT", "STORAGE_S3_REGION",
 		"STORAGE_S3_BUCKET", "STORAGE_S3_ACCESS_KEY", "STORAGE_S3_SECRET_KEY",
 		"STORAGE_S3_USE_PATH_STYLE",
+		"PIX_RESERVATION_TTL", "RESERVATION_EXPIRATION_INTERVAL",
+		"SSE_HEARTBEAT_INTERVAL", "SSE_CLIENT_BUFFER_SIZE",
 	} {
 		unsetEnvForTest(t, k)
 	}
@@ -70,6 +72,10 @@ func TestLoad_AllDefaults(t *testing.T) {
 	assert.Empty(t, cfg.StorageS3AccessKey)
 	assert.Empty(t, cfg.StorageS3SecretKey)
 	assert.False(t, cfg.StorageS3UsePathStyle)
+	assert.Equal(t, 15*time.Minute, cfg.PixReservationTTL)
+	assert.Equal(t, 30*time.Second, cfg.ReservationExpirationInterval)
+	assert.Equal(t, 15*time.Second, cfg.SSEHeartbeatInterval)
+	assert.Equal(t, 64, cfg.SSEClientBufferSize)
 }
 
 func TestLoad_DefaultsAndOverrides(t *testing.T) {
@@ -97,6 +103,10 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	t.Setenv("STORAGE_LOCAL_DIR", "/var/lib/doceria/uploads")
 	t.Setenv("STORAGE_PUBLIC_URL", "https://cdn.doceria.com/uploads")
 	t.Setenv("STORAGE_MAX_UPLOAD_BYTES", "10485760")
+	t.Setenv("PIX_RESERVATION_TTL", "20m")
+	t.Setenv("RESERVATION_EXPIRATION_INTERVAL", "45s")
+	t.Setenv("SSE_HEARTBEAT_INTERVAL", "10s")
+	t.Setenv("SSE_CLIENT_BUFFER_SIZE", "128")
 
 	cfg, err := config.Load()
 	require.NoError(t, err)
@@ -122,6 +132,10 @@ func TestLoad_DefaultsAndOverrides(t *testing.T) {
 	assert.Equal(t, "/var/lib/doceria/uploads", cfg.StorageLocalDir)
 	assert.Equal(t, "https://cdn.doceria.com/uploads", cfg.StoragePublicURL)
 	assert.Equal(t, int64(10485760), cfg.StorageMaxUploadBytes)
+	assert.Equal(t, 20*time.Minute, cfg.PixReservationTTL)
+	assert.Equal(t, 45*time.Second, cfg.ReservationExpirationInterval)
+	assert.Equal(t, 10*time.Second, cfg.SSEHeartbeatInterval)
+	assert.Equal(t, 128, cfg.SSEClientBufferSize)
 
 	// LogValue nunca deve expor segredos
 	logStr := cfg.LogValue().String()
@@ -540,4 +554,69 @@ func TestConfig_IsProduction(t *testing.T) {
 	assert.False(t, config.Config{AppEnv: "development"}.IsProduction())
 	assert.False(t, config.Config{AppEnv: "staging"}.IsProduction())
 	assert.False(t, config.Config{AppEnv: ""}.IsProduction())
+}
+
+func TestLoad_Phase5RealtimeAndReservationValidation(t *testing.T) {
+	t.Chdir(t.TempDir())
+
+	durationCases := []struct {
+		name    string
+		envKey  string
+		errText string
+	}{
+		{name: "PIX_RESERVATION_TTL", envKey: "PIX_RESERVATION_TTL", errText: "invalid PIX_RESERVATION_TTL"},
+		{name: "RESERVATION_EXPIRATION_INTERVAL", envKey: "RESERVATION_EXPIRATION_INTERVAL", errText: "invalid RESERVATION_EXPIRATION_INTERVAL"},
+		{name: "SSE_HEARTBEAT_INTERVAL", envKey: "SSE_HEARTBEAT_INTERVAL", errText: "invalid SSE_HEARTBEAT_INTERVAL"},
+	}
+
+	for _, tc := range durationCases {
+		t.Run(tc.name+" <= 0 rejected", func(t *testing.T) {
+			for _, val := range []string{"0s", "-5s"} {
+				t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+				t.Setenv(tc.envKey, val)
+
+				_, err := config.Load()
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.errText)
+			}
+		})
+
+		t.Run(tc.name+" invalid syntax rejected", func(t *testing.T) {
+			t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+			t.Setenv(tc.envKey, "not-a-duration")
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "parse environment config")
+		})
+	}
+
+	t.Run("SSE_CLIENT_BUFFER_SIZE <= 0 rejected", func(t *testing.T) {
+		for _, val := range []string{"0", "-1", "-32"} {
+			t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+			t.Setenv("SSE_CLIENT_BUFFER_SIZE", val)
+
+			_, err := config.Load()
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), "invalid SSE_CLIENT_BUFFER_SIZE")
+		}
+	})
+
+	t.Run("SSE_CLIENT_BUFFER_SIZE non-numeric rejected", func(t *testing.T) {
+		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+		t.Setenv("SSE_CLIENT_BUFFER_SIZE", "large")
+
+		_, err := config.Load()
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "parse environment config")
+	})
+
+	t.Run("SSE_CLIENT_BUFFER_SIZE boundary 1 accepted", func(t *testing.T) {
+		t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+		t.Setenv("SSE_CLIENT_BUFFER_SIZE", "1")
+
+		cfg, err := config.Load()
+		require.NoError(t, err)
+		assert.Equal(t, 1, cfg.SSEClientBufferSize)
+	})
 }
