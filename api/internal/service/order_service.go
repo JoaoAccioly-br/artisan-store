@@ -851,6 +851,136 @@ func (s *OrderService) CancelOrder(ctx context.Context, actorID uuid.UUID, order
 	return &updated, nil
 }
 
+// CancelPublicOrder permite que o cliente cancele o próprio pedido via public_token
+// exclusivamente enquanto o pedido ainda está em status `novo` e não foi pago.
+func (s *OrderService) CancelPublicOrder(ctx context.Context, orderID uuid.UUID, token, reason string) (*domain.Order, error) {
+	trimmedToken := strings.TrimSpace(token)
+	if trimmedToken == "" {
+		return nil, domain.NewForbiddenError("Token de acompanhamento inválido")
+	}
+
+	cleanReason := strings.TrimSpace(reason)
+	if utf8.RuneCountInString(cleanReason) > 500 {
+		return nil, domain.NewValidationError("Motivo de cancelamento excede o limite de 500 caracteres", map[string]any{
+			"reason": "máximo de 500 caracteres",
+		})
+	}
+	if cleanReason == "" {
+		cleanReason = "Cancelado pelo cliente"
+	}
+
+	now := s.nowFunc().UTC()
+	var updated domain.Order
+
+	txErr := s.runInTx(ctx, func(q sqlc.Querier) error {
+		orderRow, getErr := q.GetOrderByIDForUpdate(ctx, orderID)
+		if getErr != nil {
+			if errors.Is(getErr, pgx.ErrNoRows) {
+				return domain.NewNotFoundError("Pedido não encontrado")
+			}
+			return domain.NewInternalError("Erro ao bloquear pedido para cancelamento público", getErr)
+		}
+
+		if !domain.VerifyPublicToken(orderRow.PublicToken, trimmedToken) {
+			return domain.NewForbiddenError("Token de acompanhamento inválido")
+		}
+
+		curStatus := domain.OrderStatus(orderRow.Status)
+		orderType := domain.OrderType(orderRow.OrderType)
+		if curStatus != domain.OrderStatusNew {
+			return domain.NewConflictWithDetailsError(
+				"Pedido já confirmado ou finalizado; entre em contato com a loja para solicitar cancelamento",
+				map[string]any{
+					"reason":      "ORDER_INVALID_TRANSITION",
+					"from_status": string(curStatus),
+					"to_status":   string(domain.OrderStatusCancelled),
+					"order_type":  string(orderType),
+				},
+			)
+		}
+		if domain.PaymentStatus(orderRow.PaymentStatus) == domain.PaymentStatusPaid {
+			return domain.NewConflictWithDetailsError(
+				"Pedido já pago; entre em contato com a loja para cancelamento e estorno",
+				map[string]any{
+					"reason": "ORDER_ALREADY_PAID",
+				},
+			)
+		}
+
+		if relErr := releaseOrderReservationsTx(ctx, q, orderID); relErr != nil {
+			return relErr
+		}
+
+		if expErr := q.ExpirePendingPaymentsByOrderID(ctx, orderID); expErr != nil {
+			return domain.NewInternalError("Erro ao expirar pagamentos pendentes do pedido cancelado", expErr)
+		}
+
+		if orderRow.OrderType == string(domain.OrderTypeDelivery) {
+			delRow, delErr := q.GetDeliveryByOrderIDForUpdate(ctx, orderID)
+			if delErr != nil && !errors.Is(delErr, pgx.ErrNoRows) {
+				return domain.NewInternalError("Erro ao consultar entrega do pedido cancelado", delErr)
+			}
+			if delErr == nil &&
+				delRow.Status != string(domain.DeliveryStatusDelivered) &&
+				delRow.Status != string(domain.DeliveryStatusFailed) {
+				if _, updDelErr := q.UpdateDeliveryStatus(ctx, sqlc.UpdateDeliveryStatusParams{
+					ID:            delRow.ID,
+					Status:        string(domain.DeliveryStatusFailed),
+					FailureReason: cleanReason,
+					DispatchedAt:  delRow.DispatchedAt,
+					DeliveredAt:   delRow.DeliveredAt,
+				}); updDelErr != nil {
+					return domain.NewInternalError("Erro ao atualizar entrega no cancelamento público", updDelErr)
+				}
+			}
+		}
+
+		savedRow, updErr := q.UpdateOrderState(ctx, sqlc.UpdateOrderStateParams{
+			ID:                   orderID,
+			Status:               string(domain.OrderStatusCancelled),
+			PaymentStatus:        orderRow.PaymentStatus,
+			ReservationExpiresAt: pgtype.Timestamptz{},
+			ConfirmedAt:          orderRow.ConfirmedAt,
+			CancelledAt:          pgtype.Timestamptz{Time: now, Valid: true},
+			CancellationReason:   cleanReason,
+		})
+		if updErr != nil {
+			return domain.NewInternalError("Erro ao salvar cancelamento público do pedido", updErr)
+		}
+
+		itemRows, itemsErr := q.ListOrderItemsByOrderID(ctx, orderID)
+		if itemsErr != nil {
+			return domain.NewInternalError("Erro ao carregar itens do pedido", itemsErr)
+		}
+
+		paySummary, delSummary, sumErr := loadOrderSummaries(ctx, q, orderID)
+		if sumErr != nil {
+			return sumErr
+		}
+
+		mapped, mapErr := mapSQLCOrder(savedRow, itemRows, nil, paySummary, delSummary)
+		if mapErr != nil {
+			return domain.NewInternalError("Erro ao decodificar pedido cancelado", mapErr)
+		}
+		updated = mapped
+		return nil
+	})
+	if txErr != nil {
+		return nil, txErr
+	}
+
+	s.publisher.PublishOrderUpdated(ctx, OrderUpdatedEvent{
+		OrderID:        updated.ID,
+		OrderNumber:    updated.OrderNumber,
+		PreviousStatus: domain.OrderStatusNew,
+		Status:         updated.Status,
+		PaymentStatus:  updated.PaymentStatus,
+		UpdatedAt:      updated.UpdatedAt,
+	})
+
+	return &updated, nil
+}
+
 func (s *OrderService) lookupIdempotencyReplay(ctx context.Context, key, reqHash string, now time.Time) (*domain.Order, bool, error) {
 	row, err := s.queries.GetOrderIdempotencyKey(ctx, key)
 	if err != nil {

@@ -20,6 +20,7 @@ import (
 type stubOrderUseCase struct {
 	createPublicOrderFn func(ctx context.Context, idempotencyKey string, input service.CreatePublicOrderInput) (*domain.Order, bool, error)
 	getPublicOrderFn    func(ctx context.Context, orderID uuid.UUID, token string) (*domain.Order, error)
+	cancelPublicOrderFn func(ctx context.Context, orderID uuid.UUID, token, reason string) (*domain.Order, error)
 	listOrdersFn        func(ctx context.Context, filter service.OrderListFilter, page, pageSize int) ([]domain.Order, domain.PaginationMeta, error)
 	createAdminOrderFn  func(ctx context.Context, actorID uuid.UUID, input service.CreateAdminOrderInput) (*domain.Order, error)
 	getOrderFn          func(ctx context.Context, orderID uuid.UUID) (*domain.Order, error)
@@ -37,6 +38,13 @@ func (s *stubOrderUseCase) CreatePublicOrder(ctx context.Context, idempotencyKey
 func (s *stubOrderUseCase) GetPublicOrder(ctx context.Context, orderID uuid.UUID, token string) (*domain.Order, error) {
 	if s.getPublicOrderFn != nil {
 		return s.getPublicOrderFn(ctx, orderID, token)
+	}
+	return nil, nil
+}
+
+func (s *stubOrderUseCase) CancelPublicOrder(ctx context.Context, orderID uuid.UUID, token, reason string) (*domain.Order, error) {
+	if s.cancelPublicOrderFn != nil {
+		return s.cancelPublicOrderFn(ctx, orderID, token, reason)
 	}
 	return nil, nil
 }
@@ -264,5 +272,57 @@ func TestPublicOrderHandlers(t *testing.T) {
 		domErr, ok := domain.AsDomainError(err)
 		require.True(t, ok)
 		assert.Equal(t, domain.CodeForbidden, domErr.Code)
+	})
+
+	t.Run("PublicCancelOrder forwards token and reason and propagates conflict/forbidden errors", func(t *testing.T) {
+		sample := sampleDomainOrder()
+		sample.Status = domain.OrderStatusCancelled
+		sample.CancellationReason = "Desisti do pedido"
+
+		srv := handler.NewServer(handler.ServerDeps{
+			Orders: &stubOrderUseCase{
+				cancelPublicOrderFn: func(_ context.Context, orderID uuid.UUID, token, reason string) (*domain.Order, error) {
+					assert.Equal(t, sample.ID, orderID)
+					if token != "valid-tok-12345678" {
+						return nil, domain.NewForbiddenError("Token de acompanhamento inválido")
+					}
+					if reason == "already-confirmed" {
+						return nil, domain.NewConflictError("Pedido já confirmado")
+					}
+					assert.Equal(t, "Desisti do pedido", reason)
+					return &sample, nil
+				},
+			},
+		})
+
+		reason := "Desisti do pedido"
+		resp, err := srv.PublicCancelOrder(context.Background(), oapi.PublicCancelOrderRequestObject{
+			Id:     openapi_types.UUID(sample.ID),
+			Params: oapi.PublicCancelOrderParams{Token: "valid-tok-12345678"},
+			Body:   &oapi.PublicCancelOrderJSONRequestBody{Reason: &reason},
+		})
+		require.NoError(t, err)
+		okResp, ok := resp.(oapi.PublicCancelOrder200JSONResponse)
+		require.True(t, ok)
+		assert.Equal(t, oapi.OrderStatusCancelado, okResp.Status)
+		assert.Equal(t, "Desisti do pedido", okResp.CancellationReason)
+
+		_, err = srv.PublicCancelOrder(context.Background(), oapi.PublicCancelOrderRequestObject{
+			Id:     openapi_types.UUID(sample.ID),
+			Params: oapi.PublicCancelOrderParams{Token: "wrong-token-00000"},
+		})
+		domErr, ok := domain.AsDomainError(err)
+		require.True(t, ok)
+		assert.Equal(t, domain.CodeForbidden, domErr.Code)
+
+		confirmedReason := "already-confirmed"
+		_, err = srv.PublicCancelOrder(context.Background(), oapi.PublicCancelOrderRequestObject{
+			Id:     openapi_types.UUID(sample.ID),
+			Params: oapi.PublicCancelOrderParams{Token: "valid-tok-12345678"},
+			Body:   &oapi.PublicCancelOrderJSONRequestBody{Reason: &confirmedReason},
+		})
+		domErr, ok = domain.AsDomainError(err)
+		require.True(t, ok)
+		assert.Equal(t, domain.CodeConflict, domErr.Code)
 	})
 }

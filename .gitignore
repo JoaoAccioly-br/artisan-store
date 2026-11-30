@@ -37,6 +37,12 @@ pnpm-debug.log*
 desktop/build/bin/
 desktop/frontend/dist/
 
+# Playwright
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
 # Uploads locais de desenvolvimento
 api/uploads/
 uploads/

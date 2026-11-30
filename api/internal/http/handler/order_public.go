@@ -66,6 +66,25 @@ func (s *Server) PublicGetOrder(ctx context.Context, request oapi.PublicGetOrder
 	return oapi.PublicGetOrder200JSONResponse(toOAPIPublicOrder(*order)), nil
 }
 
+// PublicCancelOrder permite que o cliente cancele seu pedido enquanto ainda está em status novo.
+func (s *Server) PublicCancelOrder(ctx context.Context, request oapi.PublicCancelOrderRequestObject) (oapi.PublicCancelOrderResponseObject, error) {
+	if s.orders == nil {
+		return nil, domain.NewInternalError("Serviço de pedidos não configurado", nil)
+	}
+
+	reason := ""
+	if request.Body != nil {
+		reason = derefString(request.Body.Reason)
+	}
+
+	order, err := s.orders.CancelPublicOrder(ctx, uuid.UUID(request.Id), request.Params.Token, reason)
+	if err != nil {
+		return nil, err
+	}
+
+	return oapi.PublicCancelOrder200JSONResponse(toOAPIPublicOrder(*order)), nil
+}
+
 func toDomainDeliveryAddress(addr *oapi.OrderDeliveryAddress) *domain.DeliveryAddress {
 	if addr == nil {
 		return nil

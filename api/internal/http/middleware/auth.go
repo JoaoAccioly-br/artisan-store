@@ -75,6 +75,7 @@ func DefaultOperationPolicies() map[string]OperationPolicy {
 		"publicGetProduct":    {Public: true},
 		"publicCreateOrder":   {Public: true},
 		"publicGetOrder":      {Public: true},
+		"publicCancelOrder":   {Public: true},
 		"publicQuoteDelivery": {Public: true},
 		"publicPixWebhook":    {Public: true},
 

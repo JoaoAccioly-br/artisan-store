@@ -1449,6 +1449,12 @@ type ProductionBatchResponse struct {
 	VariantName            string             `json:"variant_name"`
 }
 
+// PublicCancelOrderRequest defines model for PublicCancelOrderRequest.
+type PublicCancelOrderRequest struct {
+	// Reason Example: Desisti do pedido
+	Reason *string `json:"reason,omitempty"`
+}
+
 // PublicMenuCategory defines model for PublicMenuCategory.
 type PublicMenuCategory struct {
 	Id        openapi_types.UUID      `json:"id"`
@@ -2245,6 +2251,12 @@ type PublicGetOrderParams struct {
 	Token string `form:"token" json:"token"`
 }
 
+// PublicCancelOrderParams defines parameters for PublicCancelOrder.
+type PublicCancelOrderParams struct {
+	// Token Token secreto público de acompanhamento (public_token)
+	Token string `form:"token" json:"token"`
+}
+
 // PublicPixWebhookParams defines parameters for PublicPixWebhook.
 type PublicPixWebhookParams struct {
 	// XWebhookSignature Assinatura HMAC-SHA256 sobre o corpo bruto da requisição (sha256=<hex> ou <hex>)
@@ -2349,6 +2361,9 @@ type PublicQuoteDeliveryJSONRequestBody = DeliveryQuoteRequest
 
 // PublicCreateOrderJSONRequestBody defines body for PublicCreateOrder for application/json ContentType.
 type PublicCreateOrderJSONRequestBody = CreatePublicOrderRequest
+
+// PublicCancelOrderJSONRequestBody defines body for PublicCancelOrder for application/json ContentType.
+type PublicCancelOrderJSONRequestBody = PublicCancelOrderRequest
 
 // PublicPixWebhookJSONRequestBody defines body for PublicPixWebhook for application/json ContentType.
 type PublicPixWebhookJSONRequestBody = PixWebhookRequest
@@ -2717,6 +2732,9 @@ type ServerInterface interface {
 	// PublicGetOrder Consulta o acompanhamento público de um pedido via public_token
 	// (GET /api/v1/public/orders/{id})
 	PublicGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicGetOrderParams)
+	// PublicCancelOrder Cancela um pedido público ainda em status novo validando o public_token
+	// (POST /api/v1/public/orders/{id}/cancel)
+	PublicCancelOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicCancelOrderParams)
 	// PublicPixWebhook Recebe notificações autenticadas (HMAC-SHA256) de confirmação Pix
 	// (POST /api/v1/public/payments/pix/webhook)
 	PublicPixWebhook(w http.ResponseWriter, r *http.Request, params PublicPixWebhookParams)
@@ -3200,6 +3218,12 @@ func (_ Unimplemented) PublicCreateOrder(w http.ResponseWriter, r *http.Request,
 // PublicGetOrder Consulta o acompanhamento público de um pedido via public_token
 // (GET /api/v1/public/orders/{id})
 func (_ Unimplemented) PublicGetOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicGetOrderParams) {
+	w.WriteHeader(http.StatusNotImplemented)
+}
+
+// PublicCancelOrder Cancela um pedido público ainda em status novo validando o public_token
+// (POST /api/v1/public/orders/{id}/cancel)
+func (_ Unimplemented) PublicCancelOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicCancelOrderParams) {
 	w.WriteHeader(http.StatusNotImplemented)
 }
 
@@ -5934,6 +5958,48 @@ func (siw *ServerInterfaceWrapper) PublicGetOrder(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// PublicCancelOrder operation middleware
+func (siw *ServerInterfaceWrapper) PublicCancelOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id openapi_types.UUID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", chi.URLParam(r, "id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: r.URL.RawPath == ""})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PublicCancelOrderParams
+
+	// ------------- Required query parameter "token" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "token", r.URL.Query(), &params.Token, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "token"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PublicCancelOrder(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // PublicPixWebhook operation middleware
 func (siw *ServerInterfaceWrapper) PublicPixWebhook(w http.ResponseWriter, r *http.Request) {
 
@@ -6295,6 +6361,9 @@ func HandlerWithOptions(si ServerInterface, options ChiServerOptions) http.Handl
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/public/orders/{id}", wrapper.PublicGetOrder)
+	})
+	r.Group(func(r chi.Router) {
+		r.Post(options.BaseURL+"/api/v1/public/orders/{id}/cancel", wrapper.PublicCancelOrder)
 	})
 	r.Group(func(r chi.Router) {
 		r.Get(options.BaseURL+"/api/v1/admin/orders", wrapper.AdminListOrders)
@@ -11944,6 +12013,100 @@ func (response PublicGetOrder404JSONResponse) VisitPublicGetOrderResponse(w http
 	return err
 }
 
+type PublicCancelOrderRequestObject struct {
+	Id     openapi_types.UUID `json:"id"`
+	Params PublicCancelOrderParams
+	Body   *PublicCancelOrderJSONRequestBody
+}
+
+type PublicCancelOrderResponseObject interface {
+	VisitPublicCancelOrderResponse(w http.ResponseWriter) error
+}
+
+type PublicCancelOrder200JSONResponse PublicOrderResponse
+
+func (response PublicCancelOrder200JSONResponse) VisitPublicCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCancelOrder400JSONResponse ErrorResponse
+
+func (response PublicCancelOrder400JSONResponse) VisitPublicCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCancelOrder403JSONResponse ErrorResponse
+
+func (response PublicCancelOrder403JSONResponse) VisitPublicCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCancelOrder404JSONResponse ErrorResponse
+
+func (response PublicCancelOrder404JSONResponse) VisitPublicCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCancelOrder409JSONResponse ErrorResponse
+
+func (response PublicCancelOrder409JSONResponse) VisitPublicCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PublicCancelOrder429JSONResponse ErrorResponse
+
+func (response PublicCancelOrder429JSONResponse) VisitPublicCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := json.NewEncoder(&buf).Encode(response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(429)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PublicPixWebhookRequestObject struct {
 	Params PublicPixWebhookParams
 	Body   *PublicPixWebhookJSONRequestBody
@@ -12365,6 +12528,9 @@ type StrictServerInterface interface {
 	// PublicGetOrder Consulta o acompanhamento público de um pedido via public_token
 	// (GET /api/v1/public/orders/{id})
 	PublicGetOrder(ctx context.Context, request PublicGetOrderRequestObject) (PublicGetOrderResponseObject, error)
+	// PublicCancelOrder Cancela um pedido público ainda em status novo validando o public_token
+	// (POST /api/v1/public/orders/{id}/cancel)
+	PublicCancelOrder(ctx context.Context, request PublicCancelOrderRequestObject) (PublicCancelOrderResponseObject, error)
 	// PublicPixWebhook Recebe notificações autenticadas (HMAC-SHA256) de confirmação Pix
 	// (POST /api/v1/public/payments/pix/webhook)
 	PublicPixWebhook(ctx context.Context, request PublicPixWebhookRequestObject) (PublicPixWebhookResponseObject, error)
@@ -14639,6 +14805,43 @@ func (sh *strictHandler) PublicGetOrder(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PublicGetOrderResponseObject); ok {
 		if err := validResponse.VisitPublicGetOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PublicCancelOrder operation middleware
+func (sh *strictHandler) PublicCancelOrder(w http.ResponseWriter, r *http.Request, id openapi_types.UUID, params PublicCancelOrderParams) {
+	var request PublicCancelOrderRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body PublicCancelOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		if !errors.Is(err, io.EOF) {
+			sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+			return
+		}
+	} else {
+		request.Body = &body
+	}
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request interface{}) (interface{}, error) {
+		return sh.ssi.PublicCancelOrder(ctx, request.(PublicCancelOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PublicCancelOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PublicCancelOrderResponseObject); ok {
+		if err := validResponse.VisitPublicCancelOrderResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
