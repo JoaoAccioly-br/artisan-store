@@ -1406,3 +1406,61 @@ func TestOrderService_CashChangeValidation(t *testing.T) {
 	assert.Equal(t, int64(5000), *ord.ChangeForCents)
 	assert.Nil(t, ord.ReservationExpiresAt)
 }
+
+func TestOrderService_CancelPublicOrder(t *testing.T) {
+	db := newFakeOrderDB()
+	cat := seedFakeOrderCatalog(db)
+	pub := &recordedOrderEvents{}
+	svc := newOrderServiceWithQuerier(db, db.runInTx, pub, OrderServiceConfig{}, nil)
+	ctx := context.Background()
+
+	ord, _, err := svc.CreatePublicOrder(ctx, "idem-pub-cancel-001", CreatePublicOrderInput{
+		Type:            domain.OrderTypeDelivery,
+		CustomerName:    "Clara Lima",
+		CustomerPhone:   "11977776666",
+		DeliveryAddress: defaultDeliveryAddress(),
+		PaymentMethod:   domain.PaymentMethodPixOnline,
+		Items:           []OrderItemInput{{ProductVariantID: cat.readyVarID, Quantity: 2}},
+	})
+	require.NoError(t, err)
+	assert.Equal(t, int32(2), db.state.variants[cat.readyVarID].ReservedStock)
+
+	// Token inválido deve retornar 403 Forbidden sem alterar estoque.
+	_, err = svc.CancelPublicOrder(ctx, ord.ID, "wrong-public-token", "Desisti")
+	require.Error(t, err)
+	domErr, ok := domain.AsDomainError(err)
+	require.True(t, ok)
+	assert.Equal(t, domain.CodeForbidden, domErr.Code)
+	assert.Equal(t, int32(2), db.state.variants[cat.readyVarID].ReservedStock)
+
+	// Cancelamento público em status novo libera reservas, cancela pedido e publica SSE.
+	cancelled, err := svc.CancelPublicOrder(ctx, ord.ID, ord.PublicToken, "Mudei de ideia")
+	require.NoError(t, err)
+	assert.Equal(t, domain.OrderStatusCancelled, cancelled.Status)
+	assert.Equal(t, "Mudei de ideia", cancelled.CancellationReason)
+	assert.Nil(t, cancelled.ReservationExpiresAt)
+	assert.Equal(t, int32(0), db.state.variants[cat.readyVarID].ReservedStock)
+	require.Len(t, pub.updated, 1)
+	assert.Equal(t, domain.OrderStatusCancelled, pub.updated[0].Status)
+
+	// Pedido já confirmado não pode ser cancelado pelo cliente (409 Conflict).
+	ord2, _, err := svc.CreatePublicOrder(ctx, "idem-pub-cancel-002", CreatePublicOrderInput{
+		Type:          domain.OrderTypePickup,
+		CustomerName:  "Clara Lima",
+		CustomerPhone: "11977776666",
+		PaymentMethod: domain.PaymentMethodPickupPayment,
+		Items:         []OrderItemInput{{ProductVariantID: cat.readyVarID, Quantity: 1}},
+	})
+	require.NoError(t, err)
+
+	_, err = svc.UpdateOrderStatus(ctx, uuid.New(), ord2.ID, UpdateOrderStatusInput{
+		Status: domain.OrderStatusConfirmed,
+	})
+	require.NoError(t, err)
+
+	_, err = svc.CancelPublicOrder(ctx, ord2.ID, ord2.PublicToken, "Tentei cancelar depois")
+	require.Error(t, err)
+	domErr, ok = domain.AsDomainError(err)
+	require.True(t, ok)
+	assert.Equal(t, domain.CodeConflict, domErr.Code)
+}

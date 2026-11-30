@@ -1,4 +1,4 @@
-.PHONY: help up up-s3 down logs ps tools setup-hooks lint lint-openapi fmt test generate check-generate migrate-up migrate-down migrate-status dev-api generate-desktop lint-desktop test-desktop dev-desktop build-desktop
+.PHONY: help up up-s3 down logs ps tools setup-hooks lint lint-openapi fmt test generate check-generate migrate-up migrate-down migrate-status dev-api generate-desktop lint-desktop test-desktop dev-desktop build-desktop generate-web lint-web test-web test-web-e2e dev-web build-web
 
 # Carregamento seguro de .env em shell POSIX (evita truncamento de '#' e expansão de '$' do Make include)
 LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a
@@ -100,3 +100,23 @@ dev-desktop: ## Inicia o app desktop em modo desenvolvimento Wails (Linux webkit
 build-desktop: ## Compila o frontend e o binário desktop Wails para Linux (webkit2_41)
 	cd desktop/frontend && npm run build
 	cd desktop && mkdir -p build/bin && go build -tags desktop,production,webkit2_41 -o build/bin/artisan-store-desktop .
+
+generate-web: ## Regenera os tipos TypeScript da loja web a partir do contrato OpenAPI
+	cd web && npm run generate:api
+
+lint-web: ## Executa Prettier, ESLint e typecheck na loja web Nuxt
+	cd web && npm run format:check
+	cd web && npm run lint
+	cd web && npm run typecheck
+
+test-web: ## Executa testes unitários Vitest da loja web
+	cd web && npm run test
+
+test-web-e2e: ## Executa testes E2E Playwright da loja web
+	cd web && npm run test:e2e
+
+dev-web: ## Inicia o servidor de desenvolvimento da loja web Nuxt
+	cd web && npm run dev
+
+build-web: ## Compila a loja web Nuxt para produção
+	cd web && npm run build

@@ -1448,6 +1448,12 @@ type ProductionBatchResponse struct {
 	VariantName            string             `json:"variant_name"`
 }
 
+// PublicCancelOrderRequest defines model for PublicCancelOrderRequest.
+type PublicCancelOrderRequest struct {
+	// Reason Example: Desisti do pedido
+	Reason *string `json:"reason,omitempty"`
+}
+
 // PublicMenuCategory defines model for PublicMenuCategory.
 type PublicMenuCategory struct {
 	Id        openapi_types.UUID      `json:"id"`
@@ -2244,6 +2250,12 @@ type PublicGetOrderParams struct {
 	Token string `form:"token" json:"token"`
 }
 
+// PublicCancelOrderParams defines parameters for PublicCancelOrder.
+type PublicCancelOrderParams struct {
+	// Token Token secreto público de acompanhamento (public_token)
+	Token string `form:"token" json:"token"`
+}
+
 // PublicPixWebhookParams defines parameters for PublicPixWebhook.
 type PublicPixWebhookParams struct {
 	// XWebhookSignature Assinatura HMAC-SHA256 sobre o corpo bruto da requisição (sha256=<hex> ou <hex>)
@@ -2348,6 +2360,9 @@ type PublicQuoteDeliveryJSONRequestBody = DeliveryQuoteRequest
 
 // PublicCreateOrderJSONRequestBody defines body for PublicCreateOrder for application/json ContentType.
 type PublicCreateOrderJSONRequestBody = CreatePublicOrderRequest
+
+// PublicCancelOrderJSONRequestBody defines body for PublicCancelOrder for application/json ContentType.
+type PublicCancelOrderJSONRequestBody = PublicCancelOrderRequest
 
 // PublicPixWebhookJSONRequestBody defines body for PublicPixWebhook for application/json ContentType.
 type PublicPixWebhookJSONRequestBody = PixWebhookRequest
@@ -3237,6 +3252,20 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /api/v1/public/orders/{id} (the `PublicGetOrder` operationId).
 	PublicGetOrder(ctx context.Context, id openapi_types.UUID, params *PublicGetOrderParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PublicCancelOrderWithBody Cancela um pedido público ainda em status novo validando o public_token
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+	PublicCancelOrderWithBody(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PublicCancelOrder Cancela um pedido público ainda em status novo validando o public_token
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+	PublicCancelOrder(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, body PublicCancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// PublicPixWebhookWithBody Recebe notificações autenticadas (HMAC-SHA256) de confirmação Pix
 	//
@@ -5042,6 +5071,40 @@ func (c *Client) PublicCreateOrder(ctx context.Context, params *PublicCreateOrde
 // Corresponds with GET /api/v1/public/orders/{id} (the `PublicGetOrder` operationId).
 func (c *Client) PublicGetOrder(ctx context.Context, id openapi_types.UUID, params *PublicGetOrderParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewPublicGetOrderRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PublicCancelOrderWithBody Cancela um pedido público ainda em status novo validando o public_token
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+func (c *Client) PublicCancelOrderWithBody(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublicCancelOrderRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PublicCancelOrder Cancela um pedido público ainda em status novo validando o public_token
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+func (c *Client) PublicCancelOrder(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, body PublicCancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPublicCancelOrderRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9143,6 +9206,76 @@ func NewPublicGetOrderRequest(server string, id openapi_types.UUID, params *Publ
 	return req, nil
 }
 
+// NewPublicCancelOrderRequest calls the generic PublicCancelOrder builder with application/json body
+func NewPublicCancelOrderRequest(server string, id openapi_types.UUID, params *PublicCancelOrderParams, body PublicCancelOrderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPublicCancelOrderRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewPublicCancelOrderRequestWithBody constructs an http.Request for the PublicCancelOrder method, with any body, and a specified content type
+func NewPublicCancelOrderRequestWithBody(server string, id openapi_types.UUID, params *PublicCancelOrderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/api/v1/public/orders/%s/cancel", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "token", params.Token, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewPublicPixWebhookRequest calls the generic PublicPixWebhook builder with application/json body
 func NewPublicPixWebhookRequest(server string, params *PublicPixWebhookParams, body PublicPixWebhookJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -10101,6 +10234,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /api/v1/public/orders/{id} (the `PublicGetOrder` operationId).
 	PublicGetOrderWithResponse(ctx context.Context, id openapi_types.UUID, params *PublicGetOrderParams, reqEditors ...RequestEditorFn) (*PublicGetOrderResponse, error)
+
+	// PublicCancelOrderWithBodyWithResponse Cancela um pedido público ainda em status novo validando o public_token
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+	PublicCancelOrderWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublicCancelOrderResponse, error)
+
+	// PublicCancelOrderWithResponse Cancela um pedido público ainda em status novo validando o public_token
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+	PublicCancelOrderWithResponse(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, body PublicCancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*PublicCancelOrderResponse, error)
 
 	// PublicPixWebhookWithBodyWithResponse Recebe notificações autenticadas (HMAC-SHA256) de confirmação Pix
 	//
@@ -15184,6 +15331,82 @@ func (r PublicGetOrderResponse) ContentType() string {
 	return ""
 }
 
+type PublicCancelOrderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *PublicOrderResponse
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *ErrorResponse
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *ErrorResponse
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *ErrorResponse
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *ErrorResponse
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *ErrorResponse
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PublicCancelOrderResponse) GetJSON200() *PublicOrderResponse {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PublicCancelOrderResponse) GetJSON400() *ErrorResponse {
+	return r.JSON400
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PublicCancelOrderResponse) GetJSON403() *ErrorResponse {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PublicCancelOrderResponse) GetJSON404() *ErrorResponse {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PublicCancelOrderResponse) GetJSON409() *ErrorResponse {
+	return r.JSON409
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r PublicCancelOrderResponse) GetJSON429() *ErrorResponse {
+	return r.JSON429
+}
+
+// GetBody returns the raw response body bytes
+func (r PublicCancelOrderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PublicCancelOrderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PublicCancelOrderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PublicCancelOrderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type PublicPixWebhookResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -16829,6 +17052,32 @@ func (c *ClientWithResponses) PublicGetOrderWithResponse(ctx context.Context, id
 		return nil, err
 	}
 	return ParsePublicGetOrderResponse(rsp)
+}
+
+// PublicCancelOrderWithBodyWithResponse Cancela um pedido público ainda em status novo validando o public_token
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+func (c *ClientWithResponses) PublicCancelOrderWithBodyWithResponse(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PublicCancelOrderResponse, error) {
+	rsp, err := c.PublicCancelOrderWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublicCancelOrderResponse(rsp)
+}
+
+// PublicCancelOrderWithResponse Cancela um pedido público ainda em status novo validando o public_token
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /api/v1/public/orders/{id}/cancel (the `PublicCancelOrder` operationId).
+func (c *ClientWithResponses) PublicCancelOrderWithResponse(ctx context.Context, id openapi_types.UUID, params *PublicCancelOrderParams, body PublicCancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*PublicCancelOrderResponse, error) {
+	rsp, err := c.PublicCancelOrder(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublicCancelOrderResponse(rsp)
 }
 
 // PublicPixWebhookWithBodyWithResponse Recebe notificações autenticadas (HMAC-SHA256) de confirmação Pix
@@ -20793,6 +21042,67 @@ func ParsePublicGetOrderResponse(rsp *http.Response) (*PublicGetOrderResponse, e
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePublicCancelOrderResponse parses an HTTP response from a PublicCancelOrderWithResponse call
+func ParsePublicCancelOrderResponse(rsp *http.Response) (*PublicCancelOrderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PublicCancelOrderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest PublicOrderResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest ErrorResponse
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
 
 	}
 

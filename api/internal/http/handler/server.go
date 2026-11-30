@@ -90,6 +90,7 @@ type InventoryUseCase interface {
 type OrderUseCase interface {
 	CreatePublicOrder(ctx context.Context, idempotencyKey string, input service.CreatePublicOrderInput) (*domain.Order, bool, error)
 	GetPublicOrder(ctx context.Context, orderID uuid.UUID, token string) (*domain.Order, error)
+	CancelPublicOrder(ctx context.Context, orderID uuid.UUID, token, reason string) (*domain.Order, error)
 	ListOrders(ctx context.Context, filter service.OrderListFilter, page, pageSize int) ([]domain.Order, domain.PaginationMeta, error)
 	CreateAdminOrder(ctx context.Context, actorID uuid.UUID, input service.CreateAdminOrderInput) (*domain.Order, error)
 	GetOrder(ctx context.Context, orderID uuid.UUID) (*domain.Order, error)

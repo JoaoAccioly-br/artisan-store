@@ -167,10 +167,17 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Instalar, Lint e Build
+      - name: Instalar, Verificar Drift, Formatação, Lint, Typecheck, Testes, Build e E2E
         if: steps.check_web.outputs.exists == 'true'
         working-directory: web
         run: |
           npm ci
+          npm run generate:api
+          git diff --exit-code -- app/types/api.d.ts
+          npm run format:check
           npm run lint
+          npm run typecheck
+          npm run test
           npm run build
+          npx playwright install --with-deps chromium
+          npm run test:e2e

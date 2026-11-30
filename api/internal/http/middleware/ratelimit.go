@@ -4,6 +4,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/httprate"
@@ -72,8 +73,14 @@ func clientIPKey(r *http.Request) (string, error) {
 	return httprate.CanonicalizeIP(ip), nil
 }
 
-// IsPublicOrderRateLimitedRoute identifica requisições públicas de criação de pedido
+// IsPublicOrderRateLimitedRoute identifica requisições públicas de criação ou cancelamento de pedido
 // sujeitas ao limite estrito de requisições por IP.
 func IsPublicOrderRateLimitedRoute(r *http.Request) bool {
-	return r != nil && r.Method == http.MethodPost && r.URL.Path == "/api/v1/public/orders"
+	if r == nil || r.Method != http.MethodPost {
+		return false
+	}
+	if r.URL.Path == "/api/v1/public/orders" {
+		return true
+	}
+	return strings.HasPrefix(r.URL.Path, "/api/v1/public/orders/") && strings.HasSuffix(r.URL.Path, "/cancel")
 }

@@ -2432,6 +2432,72 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /api/v1/public/orders/{id}/cancel:
+    post:
+      tags:
+        - Public Orders
+      summary: Cancela um pedido público ainda em status novo validando o public_token
+      operationId: publicCancelOrder
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID do pedido (UUIDv7)
+          schema:
+            type: string
+            format: uuid
+        - name: token
+          in: query
+          required: true
+          description: Token secreto público de acompanhamento (public_token)
+          schema:
+            type: string
+            minLength: 16
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublicCancelOrderRequest"
+      responses:
+        "200":
+          description: Pedido cancelado e reserva de estoque liberada
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicOrderResponse"
+        "400":
+          description: Parâmetros inválidos
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Token de acompanhamento inválido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Pedido não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Pedido já confirmado, pago ou finalizado (cancelamento autônomo indisponível)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Limite de requisições excedido
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /api/v1/admin/orders:
     get:
       tags:
@@ -5860,6 +5926,14 @@ components:
         stock_action:
           $ref: "#/components/schemas/CancelStockAction"
           description: Ação de estoque para pedidos já confirmados (restock devolve ao estoque; loss registra descarte/perda quando em preparo/pronto)
+
+    PublicCancelOrderRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          example: "Desisti do pedido"
 
     PublicOrderItemResponse:
       type: object

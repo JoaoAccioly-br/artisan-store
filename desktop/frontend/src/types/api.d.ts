@@ -537,6 +537,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancela um pedido público ainda em status novo validando o public_token */
+        post: operations["publicCancelOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -1886,6 +1903,10 @@ export interface components {
             reason?: string;
             /** @description Ação de estoque para pedidos já confirmados (restock devolve ao estoque; loss registra descarte/perda quando em preparo/pronto) */
             stock_action?: components["schemas"]["CancelStockAction"];
+        };
+        PublicCancelOrderRequest: {
+            /** @example Desisti do pedido */
+            reason?: string;
         };
         PublicOrderItemResponse: {
             /** Format: uuid */
@@ -5200,6 +5221,81 @@ export interface operations {
             };
             /** @description Pedido não encontrado */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    publicCancelOrder: {
+        parameters: {
+            query: {
+                /** @description Token secreto público de acompanhamento (public_token) */
+                token: string;
+            };
+            header?: never;
+            path: {
+                /** @description ID do pedido (UUIDv7) */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PublicCancelOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Pedido cancelado e reserva de estoque liberada */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicOrderResponse"];
+                };
+            };
+            /** @description Parâmetros inválidos */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Token de acompanhamento inválido */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pedido não encontrado */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Pedido já confirmado, pago ou finalizado (cancelamento autônomo indisponível) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Limite de requisições excedido */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
