@@ -70,6 +70,44 @@ jobs:
         working-directory: api
         run: go test -race -coverprofile=coverage.out ./...
 
+  desktop-go:
+    name: Desktop Go (Wails Bridge & Internal)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v7
+        with:
+          version: v2.15.0
+          working-directory: desktop
+          args: --config ../.golangci.yml ./internal/...
+
+      - name: Verificar formatação (golangci-lint fmt)
+        working-directory: desktop
+        run: golangci-lint fmt --config ../.golangci.yml --diff ./internal/...
+
+      - name: Verificar go vet
+        working-directory: desktop
+        run: go vet ./internal/...
+
+      - name: Verificar drift de código gerado OpenAPI
+        working-directory: desktop
+        run: |
+          go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.8.2
+          go generate ./...
+          git diff --exit-code -- internal/apiclient/openapi.gen.go
+
+      - name: Executar testes
+        working-directory: desktop
+        run: go test -race ./internal/...
+
   desktop-frontend:
     name: Desktop Frontend (Vue)
     runs-on: ubuntu-latest
@@ -93,13 +131,18 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/frontend/package-lock.json
 
-      - name: Instalar, Lint e Testar
+      - name: Instalar, Verificar Drift, Lint, Typecheck, Testar e Buildar
         if: steps.check_desktop.outputs.exists == 'true'
         working-directory: desktop/frontend
         run: |
           npm ci
+          npm run generate:api
+          git diff --exit-code -- src/types/api.d.ts
+          npm run format:check
           npm run lint
+          npm run typecheck
           npm run test
+          npm run build
 
   web:
     name: Web Loja (Nuxt)
