@@ -1,0 +1,44 @@
+@import 'tailwindcss';
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-cream-50: #fdf8f2;
+  --color-cream-100: #f8efe4;
+  --color-cream-200: #eedec9;
+  --color-espresso-700: #5c3d2e;
+  --color-espresso-800: #3e271c;
+  --color-espresso-900: #26160e;
+  --color-espresso-950: #180e09;
+  --color-caramel-500: #d97706;
+  --color-caramel-600: #b45309;
+  --color-caramel-700: #92400e;
+  --font-sans:
+    'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
+    sans-serif;
+}
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-cream-50);
+    color: var(--color-espresso-900);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  .dark body {
+    background-color: var(--color-espresso-950);
+    color: #f6ede4;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

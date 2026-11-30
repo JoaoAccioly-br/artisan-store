@@ -1,4 +1,4 @@
-.PHONY: help up up-s3 down logs ps tools setup-hooks lint lint-openapi fmt test generate check-generate migrate-up migrate-down migrate-status dev-api
+.PHONY: help up up-s3 down logs ps tools setup-hooks lint lint-openapi fmt test generate check-generate migrate-up migrate-down migrate-status dev-api generate-desktop lint-desktop test-desktop dev-desktop build-desktop
 
 # Carregamento seguro de .env em shell POSIX (evita truncamento de '#' e expansão de '$' do Make include)
 LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a
@@ -77,3 +77,26 @@ migrate-status: ## Exibe o status das migrations
 
 dev-api: ## Inicia a API localmente
 	cd api && go run ./cmd/server
+
+generate-desktop: ## Regenera cliente OpenAPI Go e tipos TypeScript do desktop
+	cd desktop && go generate ./...
+	cd desktop/frontend && npm run generate:api
+
+lint-desktop: ## Executa linters, formatação e typecheck no app desktop (Go + Vue)
+	cd desktop && golangci-lint run --config ../.golangci.yml ./internal/... .
+	cd desktop && golangci-lint fmt --config ../.golangci.yml --diff ./internal/... .
+	cd desktop && go vet ./internal/...
+	cd desktop/frontend && npm run format:check
+	cd desktop/frontend && npm run typecheck
+	cd desktop/frontend && npm run lint
+
+test-desktop: ## Executa testes Go e Vitest do app desktop
+	cd desktop && go test -race ./internal/...
+	cd desktop/frontend && npm run test
+
+dev-desktop: ## Inicia o app desktop em modo desenvolvimento Wails (Linux webkit2_41)
+	cd desktop && wails dev -tags webkit2_41
+
+build-desktop: ## Compila o frontend e o binário desktop Wails para Linux (webkit2_41)
+	cd desktop/frontend && npm run build
+	cd desktop && mkdir -p build/bin && go build -tags desktop,production,webkit2_41 -o build/bin/artisan-store-desktop .
