@@ -23,6 +23,7 @@
     "@pinia/nuxt": "^0.11.0",
     "lucide-vue-next": "^0.475.0",
     "nuxt": "~4.4.2",
+    "oxc-parser": "^0.160.0",
     "pinia": "^3.0.1",
     "qrcode": "^1.5.4",
     "zod": "^3.24.2"
