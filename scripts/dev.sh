@@ -12,6 +12,60 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT_DIR}"
 
+# Garante Node.js >= 22 para a loja Nuxt (tenta fallback automático do nvm se o shell estiver em Node < 22).
+ensure_node_22() {
+  local raw_ver="" major=0
+  if command -v node >/dev/null 2>&1; then
+    raw_ver="$(node -v 2>/dev/null || true)"
+    major="${raw_ver#v}"
+    major="${major%%.*}"
+  fi
+
+  case "${major}" in
+    ''|*[!0-9]*) major=0 ;;
+  esac
+
+  if [ "${major}" -ge 22 ]; then
+    return 0
+  fi
+
+  local nvm_dir="${NVM_DIR:-${HOME}/.nvm}"
+  local candidate=""
+  if [ -d "${nvm_dir}/versions/node" ]; then
+    for dir in "${nvm_dir}/versions/node"/v*; do
+      [ -x "${dir}/bin/node" ] || continue
+      local cver cmaj
+      cver="$("${dir}/bin/node" -v 2>/dev/null || true)"
+      cmaj="${cver#v}"
+      cmaj="${cmaj%%.*}"
+      case "${cmaj}" in
+        ''|*[!0-9]*) continue ;;
+      esac
+      if [ "${cmaj}" -ge 22 ]; then
+        candidate="${dir}/bin"
+      fi
+    done
+  fi
+
+  if [ -n "${candidate}" ]; then
+    export PATH="${candidate}:${PATH}"
+    echo "==> Node.js atual (${raw_ver:-ausente}) < 22; usando automaticamente $(node -v) de ${candidate}"
+    return 0
+  fi
+
+  echo "ERRO: a loja Nuxt (web/) exige Node.js >= 22 (atual: ${raw_ver:-não instalado})." >&2
+  echo "      Execute 'nvm use 24' (ou instale Node 24+) antes de rodar 'make dev'." >&2
+  exit 1
+}
+
+ensure_node_22
+
+if [ ! -d "${ROOT_DIR}/web/node_modules" ]; then
+  echo "ERRO: dependências da loja web não encontradas em web/node_modules." >&2
+  echo "      Execute primeiro: (cd web && npm ci)" >&2
+  exit 1
+fi
+
 if [ ! -f .env ]; then
   echo "==> Arquivo .env não encontrado; criando a partir de .env.example..."
   cp .env.example .env
@@ -162,6 +216,7 @@ set +m
 
 # Encerra ambos os processos caso um deles finalize (compatível com Bash 3.2+ e 5.1+).
 EXIT_CODE=0
+FAILED_SERVICE=""
 if [ "${BASH_VERSINFO[0]}" -gt 5 ] || { [ "${BASH_VERSINFO[0]}" -eq 5 ] && [ "${BASH_VERSINFO[1]}" -ge 1 ]; }; then
   wait -n "${API_PID}" "${WEB_PID}" || EXIT_CODE=$?
 else
@@ -170,9 +225,23 @@ else
   done
   if ! kill -0 "${API_PID}" 2>/dev/null; then
     wait "${API_PID}" || EXIT_CODE=$?
+    FAILED_SERVICE="api"
   else
     wait "${WEB_PID}" || EXIT_CODE=$?
+    FAILED_SERVICE="web"
   fi
+fi
+
+if [ -z "${FAILED_SERVICE}" ]; then
+  if ! kill -0 "${API_PID}" 2>/dev/null; then
+    FAILED_SERVICE="api"
+  elif ! kill -0 "${WEB_PID}" 2>/dev/null; then
+    FAILED_SERVICE="web"
+  fi
+fi
+
+if [ "${EXIT_CODE}" -ne 0 ]; then
+  echo "ERRO: o serviço '${FAILED_SERVICE:-desconhecido}' encerrou inesperadamente (código ${EXIT_CODE})." >&2
 fi
 
 exit "${EXIT_CODE}"

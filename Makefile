@@ -10,6 +10,7 @@ GOLANGCI_LINT_VERSION := v2.15.0
 SQLC_VERSION := v1.31.1
 GOOSE_VERSION := v3.30.1
 OAPI_CODEGEN_VERSION := v2.8.2
+WAILS_VERSION := v2.17.1
 REDOCLY_CLI_VERSION := 1.34.5
 
 help: ## Mostra os comandos disponíveis
@@ -38,7 +39,7 @@ logs: ## Exibe logs dos containers
 ps: ## Lista status dos containers
 	docker compose ps
 
-tools: ## Instala ferramentas CLI de desenvolvimento (golangci-lint, sqlc, goose, oapi-codegen)
+tools: ## Instala ferramentas CLI de desenvolvimento (golangci-lint, sqlc, goose, oapi-codegen, wails)
 	@echo "Instalando golangci-lint $(GOLANGCI_LINT_VERSION)..."
 	@curl -sSfL https://golangci-lint.run/install.sh | sh -s -- -b $$(go env GOPATH)/bin $(GOLANGCI_LINT_VERSION)
 	@echo "Instalando sqlc $(SQLC_VERSION)..."
@@ -47,6 +48,8 @@ tools: ## Instala ferramentas CLI de desenvolvimento (golangci-lint, sqlc, goose
 	go install github.com/pressly/goose/v3/cmd/goose@$(GOOSE_VERSION)
 	@echo "Instalando oapi-codegen $(OAPI_CODEGEN_VERSION)..."
 	go install github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@$(OAPI_CODEGEN_VERSION)
+	@echo "Instalando wails $(WAILS_VERSION)..."
+	go install github.com/wailsapp/wails/v2/cmd/wails@$(WAILS_VERSION)
 
 setup-hooks: ## Configura os hooks Git locais (.githooks)
 	git config core.hooksPath .githooks
@@ -103,7 +106,16 @@ test-desktop: ## Executa testes Go e Vitest do app desktop
 	cd desktop/frontend && npm run test
 
 dev-desktop: ## Inicia o app desktop em modo desenvolvimento Wails (Linux webkit2_41)
-	cd desktop && wails dev -tags webkit2_41
+	@WAILS_BIN="$$(command -v wails 2>/dev/null || true)"; \
+	if [ -z "$$WAILS_BIN" ] && [ -x "$$(go env GOPATH)/bin/wails" ]; then \
+		WAILS_BIN="$$(go env GOPATH)/bin/wails"; \
+	fi; \
+	if [ -z "$$WAILS_BIN" ]; then \
+		echo "ERRO: CLI 'wails' não encontrada no PATH nem em $$(go env GOPATH)/bin." >&2; \
+		echo "      Instale com: make tools  (ou: go install github.com/wailsapp/wails/v2/cmd/wails@$(WAILS_VERSION))" >&2; \
+		exit 1; \
+	fi; \
+	cd desktop && "$$WAILS_BIN" dev -tags webkit2_41
 
 build-desktop: ## Compila o frontend e o binário desktop Wails para Linux (webkit2_41)
 	cd desktop/frontend && npm run build
