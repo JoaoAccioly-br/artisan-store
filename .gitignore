@@ -38,6 +38,7 @@ pnpm-debug.log*
 # Wails
 desktop/build/bin/
 desktop/frontend/dist/
+desktop/frontend/wailsjs/
 
 # Playwright
 playwright-report/
@@ -56,3 +57,6 @@ uploads/
 *.swo
 .DS_Store
 Thumbs.db
+
+.agents
+graphify-out

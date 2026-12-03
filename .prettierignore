@@ -7,3 +7,4 @@ coverage/
 *.min.css
 api/
 docs/api/
+desktop/frontend/wailsjs/
