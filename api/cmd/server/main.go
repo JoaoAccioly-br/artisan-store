@@ -3,11 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -20,6 +24,7 @@ import (
 	"github.com/joao-accioly/artisan-store/api/internal/payment"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/db"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/logger"
+	"github.com/joao-accioly/artisan-store/api/internal/platform/metrics"
 	"github.com/joao-accioly/artisan-store/api/internal/platform/storage"
 	"github.com/joao-accioly/artisan-store/api/internal/realtime"
 	"github.com/joao-accioly/artisan-store/api/internal/repository/sqlc"
@@ -28,10 +33,56 @@ import (
 )
 
 func main() {
+	healthcheck := flag.Bool("healthcheck", false, "executa verificação de saúde local (/healthz) e encerra")
+	flag.Parse()
+
+	if *healthcheck {
+		if err := runHealthcheck(); err != nil {
+			slog.Error("healthcheck failed", slog.String("error", err.Error()))
+			os.Exit(1)
+		}
+		return
+	}
+
 	if err := run(); err != nil {
 		slog.Error("application terminated with error", slog.String("error", err.Error()))
 		os.Exit(1)
 	}
+}
+
+func runHealthcheck() error {
+	port := "8080"
+	if rawPort := strings.TrimSpace(os.Getenv("API_PORT")); rawPort != "" {
+		if parsed, err := strconv.Atoi(rawPort); err == nil && parsed > 0 && parsed <= 65535 {
+			port = strconv.Itoa(parsed)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+
+	return checkHealthEndpoint(ctx, "http://127.0.0.1:"+port+"/healthz")
+}
+
+func checkHealthEndpoint(ctx context.Context, targetURL string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetURL, nil)
+	if err != nil {
+		return fmt.Errorf("create healthcheck request: %w", err)
+	}
+
+	resp, err := (&http.Client{Timeout: 3 * time.Second}).Do(req)
+	if err != nil {
+		return fmt.Errorf("execute healthcheck request: %w", err)
+	}
+	closeErr := resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("healthcheck returned HTTP %d", resp.StatusCode)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("close healthcheck response body: %w", closeErr)
+	}
+	return nil
 }
 
 func run() error {
@@ -89,11 +140,24 @@ func run() error {
 		return err
 	}
 
+	metricsReg := metrics.NewRegistry()
+	metricsReg.RegisterDBPool(func() metrics.DBPoolStats {
+		st := pool.Stat()
+		return metrics.DBPoolStats{
+			AcquiredConns: st.AcquiredConns(),
+			IdleConns:     st.IdleConns(),
+			TotalConns:    st.TotalConns(),
+			MaxConns:      st.MaxConns(),
+			AcquireCount:  st.AcquireCount(),
+		}
+	})
+
 	broker := realtime.NewInMemoryBroker(
 		realtime.WithBufferSize(cfg.SSEClientBufferSize),
 		realtime.WithLogger(log),
 	)
-	orderPublisher := apphttp.NewOrderEventBridge(broker, log)
+	metricsReg.RegisterRealtimeStats(broker.SubscriberCount, broker.DroppedCount)
+	orderPublisher := apphttp.NewOrderEventBridge(broker, log, metricsReg)
 
 	paymentProvider, err := initPaymentProvider(cfg)
 	if err != nil {
@@ -166,6 +230,9 @@ func run() error {
 		return domain.Role(u.Role), u.Active, nil
 	}
 
+	var ready atomic.Bool
+	ready.Store(true)
+
 	router := apphttp.NewRouter(cfg, log, apphttp.RouterDeps{
 		DB:                   pool,
 		JWTManager:           jwtManager,
@@ -183,6 +250,8 @@ func run() error {
 		SSEHeartbeatInterval: cfg.SSEHeartbeatInterval,
 		MaxUploadBytes:       cfg.StorageMaxUploadBytes,
 		UploadHandler:        uploadHandler,
+		IsReady:              ready.Load,
+		Metrics:              metricsReg,
 	})
 
 	srv := &http.Server{
@@ -209,8 +278,10 @@ func run() error {
 
 	select {
 	case serveErr := <-errCh:
+		ready.Store(false)
 		return serveErr
 	case <-ctx.Done():
+		ready.Store(false)
 		log.Info("shutdown signal received, draining connections...")
 	}
 

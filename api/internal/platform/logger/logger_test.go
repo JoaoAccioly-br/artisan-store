@@ -19,7 +19,7 @@ func TestNew_ReturnsConfiguredLogger(t *testing.T) {
 
 func TestNewWithWriter_FormatByEnvironment(t *testing.T) {
 	t.Run("production uses JSON format case-insensitively", func(t *testing.T) {
-		for _, env := range []string{"production", "PRODUCTION", "Production"} {
+		for _, env := range []string{"production", "PRODUCTION", "Production", "prod", "PROD"} {
 			t.Run(env, func(t *testing.T) {
 				var buf bytes.Buffer
 				log := logger.NewWithWriter(&buf, env, "info")

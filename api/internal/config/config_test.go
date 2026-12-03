@@ -775,3 +775,25 @@ func TestLoad_PaymentConfigValidation(t *testing.T) {
 		assert.Contains(t, err.Error(), "localhost")
 	})
 }
+
+func TestLoad_MetricsConfigDefaultsAndRedaction(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("DATABASE_URL", "postgres://user:pass@localhost:5432/doceria?sslmode=disable")
+
+	cfg, err := config.Load()
+	require.NoError(t, err)
+	assert.True(t, cfg.MetricsEnabled)
+	assert.Empty(t, cfg.MetricsAuthToken)
+
+	t.Setenv("METRICS_ENABLED", "false")
+	t.Setenv("METRICS_AUTH_TOKEN", "  super-secret-metrics-token  ")
+
+	cfg, err = config.Load()
+	require.NoError(t, err)
+	assert.False(t, cfg.MetricsEnabled)
+	assert.Equal(t, "super-secret-metrics-token", cfg.MetricsAuthToken)
+
+	val := cfg.LogValue().String()
+	assert.NotContains(t, val, "super-secret-metrics-token")
+	assert.Contains(t, val, "metrics_auth_token=[REDACTED]")
+}

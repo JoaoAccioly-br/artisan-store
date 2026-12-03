@@ -5,6 +5,8 @@
 
 # Ferramentas locais do workspace
 skills/
+graphify-out/
+.agents
 
 # Go
 api/bin/

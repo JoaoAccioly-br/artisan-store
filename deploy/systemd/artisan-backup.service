@@ -1,0 +1,12 @@
+[Unit]
+Description=Artisan Store PostgreSQL Backup
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/artisan-store
+EnvironmentFile=/opt/artisan-store/.env.prod
+ExecStart=/usr/bin/docker compose --env-file /opt/artisan-store/.env.prod -f docker-compose.prod.yml --profile backup run --rm --entrypoint /usr/local/bin/backup-postgres.sh backup
+StandardOutput=journal
+StandardError=journal

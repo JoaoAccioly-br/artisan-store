@@ -1,0 +1,48 @@
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	# Bloqueia exposição pública de métricas Prometheus (scrape apenas na rede interna Docker).
+	@metrics path /metrics /metrics/*
+	respond @metrics 404
+
+	# Stream SSE exige flush imediato sem compressão ou buffering para entrega de eventos em tempo real.
+	handle /api/v1/admin/orders/stream {
+		reverse_proxy api:8080 {
+			flush_interval -1
+			transport http {
+				read_timeout 0
+				write_timeout 0
+			}
+		}
+	}
+
+	handle {
+		encode zstd gzip
+		reverse_proxy api:8080
+	}
+}
+
+{$WEB_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	@immutableAssets path /_nuxt/*
+	header @immutableAssets Cache-Control "public, max-age=31536000, immutable"
+
+	reverse_proxy web:3000
+}

@@ -20,7 +20,7 @@ func NewWithWriter(w io.Writer, appEnv, level string) *slog.Logger {
 	}
 
 	var handler slog.Handler
-	if strings.EqualFold(appEnv, "production") {
+	if strings.EqualFold(appEnv, "production") || strings.EqualFold(appEnv, "prod") {
 		handler = slog.NewJSONHandler(w, opts)
 	} else {
 		handler = slog.NewTextHandler(w, opts)

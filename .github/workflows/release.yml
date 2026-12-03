@@ -1,0 +1,168 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag de versão para build manual (ex.: v0.9.0-rc.1)"
+        required: false
+        default: "dev"
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish-images:
+    name: Publicar Imagens Docker (GHCR)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - component: api
+            context: ./api
+            dockerfile: ./api/Dockerfile
+          - component: web
+            context: ./web
+            dockerfile: ./web/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login no GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extrair metadados e tags da imagem
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}-${{ matrix.component }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') && !contains(github.ref, '-') }}
+
+      - name: Build e Push da imagem ${{ matrix.component }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=release-${{ matrix.component }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.component }}
+
+  build-desktop:
+    name: Build Desktop (${{ matrix.os_label }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_label: linux-amd64
+            runner: ubuntu-latest
+          - os_label: windows-amd64
+            runner: windows-latest
+          - os_label: macos-universal
+            runner: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: desktop/frontend/package-lock.json
+
+      - name: Instalar dependências de sistema no Linux (GTK3 + WebKit2GTK 4.1)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+
+      - name: Instalar Wails CLI v2
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
+
+      - name: Build frontend Vue do Desktop
+        working-directory: desktop/frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Compilar e empacotar binário Linux
+        if: runner.os == 'Linux'
+        working-directory: desktop
+        run: |
+          mkdir -p dist build/bin
+          go build -tags desktop,production,webkit2_41 -trimpath -ldflags="-s -w" -o build/bin/artisan-store-desktop .
+          tar -C build/bin -czf dist/artisan-store-desktop-linux-amd64.tar.gz artisan-store-desktop
+
+      - name: Compilar e empacotar instalador Windows (NSIS)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          choco install nsis -y
+          $env:Path += ";C:\Program Files (x86)\NSIS"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          wails build -s -nsis -platform windows/amd64
+          Get-ChildItem build/bin -Filter "*.exe" | ForEach-Object {
+            Copy-Item $_.FullName -Destination (Join-Path dist $_.Name)
+          }
+          Compress-Archive -Path build/bin/*.exe -DestinationPath dist/artisan-store-desktop-windows-amd64.zip -Force
+
+      - name: Compilar e empacotar bundle macOS Universal
+        if: runner.os == 'macOS'
+        working-directory: desktop
+        run: |
+          mkdir -p dist
+          wails build -s -platform darwin/universal
+          (cd build/bin && zip -r ../../dist/artisan-store-desktop-macos-universal.zip *.app)
+
+      - name: Upload artefato desktop (${{ matrix.os_label }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.os_label }}
+          path: desktop/dist/*
+          if-no-files-found: error
+
+  create-release:
+    name: Publicar GitHub Release + SHA256SUMS
+    needs: [publish-images, build-desktop]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar artefatos desktop
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Gerar SHA256SUMS.txt
+        working-directory: release-assets
+        run: sha256sum * > SHA256SUMS.txt
+
+      - name: Publicar GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: release-assets/*

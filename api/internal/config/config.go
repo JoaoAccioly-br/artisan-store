@@ -76,6 +76,8 @@ type Config struct {
 	PixGatewayTimeout             time.Duration `env:"PIX_GATEWAY_TIMEOUT" envDefault:"10s"`
 	SSEHeartbeatInterval          time.Duration `env:"SSE_HEARTBEAT_INTERVAL" envDefault:"15s"`
 	SSEClientBufferSize           int           `env:"SSE_CLIENT_BUFFER_SIZE" envDefault:"64"`
+	MetricsEnabled                bool          `env:"METRICS_ENABLED" envDefault:"true"`
+	MetricsAuthToken              string        `env:"METRICS_AUTH_TOKEN" envDefault:""`
 }
 
 // Address retorna o endereço host:port no formato aceito por http.Server.
@@ -118,6 +120,8 @@ func (c Config) LogValue() slog.Value {
 		slog.Duration("pix_gateway_timeout", c.PixGatewayTimeout),
 		slog.Duration("sse_heartbeat_interval", c.SSEHeartbeatInterval),
 		slog.Int("sse_client_buffer_size", c.SSEClientBufferSize),
+		slog.Bool("metrics_enabled", c.MetricsEnabled),
+		slog.String("metrics_auth_token", "[REDACTED]"),
 	)
 }
 
@@ -141,6 +145,7 @@ func Load() (*Config, error) {
 	cfg.AppEnv = strings.TrimSpace(cfg.AppEnv)
 	cfg.JWTAccessSecret = strings.TrimSpace(cfg.JWTAccessSecret)
 	cfg.StoragePublicURL = strings.TrimSpace(cfg.StoragePublicURL)
+	cfg.MetricsAuthToken = strings.TrimSpace(cfg.MetricsAuthToken)
 
 	if cfg.Port <= 0 || cfg.Port > 65535 {
 		return nil, fmt.Errorf("invalid API_PORT: %d", cfg.Port)

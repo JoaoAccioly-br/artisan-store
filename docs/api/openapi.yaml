@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Artisan Store API
-  version: 0.6.0
+  version: 0.7.0
   description: >
     API central do sistema de gestão e vendas (atende o app desktop Wails e a loja online Nuxt).
     Contrato mantido em abordagem Spec-First desde a Fase 0.
@@ -70,6 +70,27 @@ paths:
                 $ref: "#/components/schemas/HealthResponse"
         "503":
           description: API indisponível (dependência crítica fora do ar)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /readyz:
+    get:
+      tags:
+        - System
+      summary: Verifica se a API está pronta para receber tráfego (banco operacional e fora de shutdown)
+      operationId: getReadyz
+      security: []
+      responses:
+        "200":
+          description: API pronta para receber tráfego
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: API não está pronta (em encerramento ou dependência indisponível)
           content:
             application/json:
               schema:
