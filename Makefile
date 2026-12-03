@@ -15,6 +15,14 @@ REDOCLY_CLI_VERSION := 1.34.5
 help: ## Mostra os comandos disponíveis
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
+.PHONY: dev screenshots
+
+dev: ## Sobe Postgres + API Go + Loja Nuxt em um único comando (Ctrl+C encerra)
+	bash scripts/dev.sh
+
+screenshots: ## Regenera os screenshots de portfólio em docs/assets/ via Playwright
+	node scripts/capture-screenshots.mjs
+
 up: ## Sobe os containers de infraestrutura (Postgres)
 	docker compose up -d
 
