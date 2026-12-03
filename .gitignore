@@ -36,6 +36,7 @@ pnpm-debug.log*
 # Wails
 desktop/build/bin/
 desktop/frontend/dist/
+desktop/frontend/wailsjs/
 
 # Playwright
 playwright-report/

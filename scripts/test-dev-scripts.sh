@@ -69,7 +69,7 @@ case "${OUT2}" in
     ;;
 esac
 
-echo "==> [3/3] Testando diagnóstico acionável em make dev-desktop sem wails instalado..."
+echo "==> [3/4] Testando diagnóstico acionável em make dev-desktop sem wails instalado..."
 set +e
 OUT3="$(cd "${ROOT_DIR}" && GOPATH="${TMP_DIR}/empty-gopath" PATH="/usr/local/go/bin:/usr/bin:/bin" make dev-desktop 2>&1)"
 RC3=$?
@@ -87,4 +87,8 @@ case "${OUT3}" in
     ;;
 esac
 
-echo "OK: todos os 3 testes de regressão passaram."
+echo "==> [4/4] Verificando que desktop/frontend/wailsjs/ está ignorado em .gitignore e .prettierignore..."
+grep -Fq "desktop/frontend/wailsjs/" "${ROOT_DIR}/.gitignore"
+grep -Fq "desktop/frontend/wailsjs/" "${ROOT_DIR}/.prettierignore"
+
+echo "OK: todos os 4 testes de regressão passaram."

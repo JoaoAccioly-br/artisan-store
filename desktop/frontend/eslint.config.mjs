@@ -7,7 +7,7 @@ import rootConfig from '../../eslint.config.mjs'
 export default [
   ...rootConfig,
   {
-    ignores: ['src/types/api.d.ts', 'dist/**'],
+    ignores: ['src/types/api.d.ts', 'dist/**', 'wailsjs/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
