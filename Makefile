@@ -1,4 +1,4 @@
-.PHONY: help up up-s3 down logs ps tools setup-hooks lint lint-openapi fmt test generate check-generate migrate-up migrate-down migrate-status dev-api generate-desktop lint-desktop test-desktop dev-desktop build-desktop generate-web lint-web test-web test-web-e2e dev-web build-web
+.PHONY: help up up-s3 down logs ps tools setup-hooks lint lint-openapi fmt test test-coverage generate check-generate migrate-up migrate-down migrate-status dev-api generate-desktop lint-desktop test-desktop dev-desktop build-desktop generate-web lint-web test-web test-web-e2e dev-web build-web docker-build-api docker-build-web prod-up prod-down backup-db restore-db
 
 # Carregamento seguro de .env em shell POSIX (evita truncamento de '#' e expansão de '$' do Make include)
 LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a
@@ -58,6 +58,9 @@ fmt: ## Formata o código Go da API (exclui arquivos *.gen.go)
 
 test: ## Executa a suíte completa de testes da API com race detector
 	cd api && go test -race -v ./...
+
+test-coverage: ## Executa testes da API e valida cobertura mínima (>= 70%) em internal/service
+	bash scripts/check-api-coverage.sh
 
 generate: ## Regenera código Go a partir do sqlc e do contrato OpenAPI
 	cd api && sqlc generate
@@ -120,3 +123,22 @@ dev-web: ## Inicia o servidor de desenvolvimento da loja web Nuxt
 
 build-web: ## Compila a loja web Nuxt para produção
 	cd web && npm run build
+
+docker-build-api: ## Constrói a imagem Docker multi-stage (Distroless) da API
+	docker build -t artisan-store-api:local ./api
+
+docker-build-web: ## Constrói a imagem Docker multi-stage da loja Nuxt
+	docker build -t artisan-store-web:local ./web
+
+prod-up: ## Sobe a stack de produção (Postgres, API, Web e Caddy HTTPS) usando .env.prod
+	docker compose --env-file .env.prod -f docker-compose.prod.yml up -d
+
+prod-down: ## Para a stack de produção
+	docker compose --env-file .env.prod -f docker-compose.prod.yml --profile monitoring --profile backup down
+
+backup-db: ## Executa backup manual do PostgreSQL (usa DATABASE_URL ou variáveis PG*)
+	sh deploy/scripts/backup-postgres.sh
+
+restore-db: ## Restaura um arquivo .dump no PostgreSQL (ex.: make restore-db DUMP=backups/doceria.dump)
+	@test -n "$(DUMP)" || (echo "Informe DUMP=/caminho/do/arquivo.dump" >&2; exit 1)
+	sh deploy/scripts/restore-postgres.sh "$(DUMP)"

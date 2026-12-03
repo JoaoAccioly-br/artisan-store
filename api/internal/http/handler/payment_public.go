@@ -42,7 +42,14 @@ func (s *Server) PublicPixWebhook(ctx context.Context, request oapi.PublicPixWeb
 
 	status, err := s.payments.HandlePixWebhook(ctx, headers, rawBody)
 	if err != nil {
+		if s.metrics != nil {
+			s.metrics.IncPixWebhook("error")
+		}
 		return nil, err
+	}
+
+	if s.metrics != nil {
+		s.metrics.IncPixWebhook("ok")
 	}
 
 	return oapi.PublicPixWebhook200JSONResponse{

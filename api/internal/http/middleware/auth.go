@@ -70,6 +70,7 @@ func DefaultOperationPolicies() map[string]OperationPolicy {
 	return map[string]OperationPolicy{
 		// System & Public
 		"getHealthz":          {Public: true},
+		"getReadyz":           {Public: true},
 		"publicGetStore":      {Public: true},
 		"publicGetMenu":       {Public: true},
 		"publicGetProduct":    {Public: true},

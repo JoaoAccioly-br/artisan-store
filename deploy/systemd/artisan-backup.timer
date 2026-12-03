@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily Artisan Store PostgreSQL Backup Timer
+
+[Timer]
+OnCalendar=*-*-* 03:00:00 UTC
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target

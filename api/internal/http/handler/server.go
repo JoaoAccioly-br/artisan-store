@@ -23,6 +23,11 @@ type DBPinger interface {
 	Ping(ctx context.Context) error
 }
 
+// WebhookMetrics define o contrato de métricas de webhook Pix consumido pelos handlers.
+type WebhookMetrics interface {
+	IncPixWebhook(result string)
+}
+
 // AuthUseCase define as operações de autenticação consumidas pelos handlers HTTP.
 type AuthUseCase interface {
 	Login(ctx context.Context, email, password string) (*service.AuthTokens, *domain.User, error)
@@ -156,6 +161,8 @@ type ServerDeps struct {
 	SSEHeartbeatInterval time.Duration
 	MaxUploadBytes       int64
 	Log                  *slog.Logger
+	IsReady              func() bool
+	Metrics              WebhookMetrics
 }
 
 // Server implementa o contrato oapi.StrictServerInterface da API.
@@ -174,6 +181,8 @@ type Server struct {
 	sseHeartbeatInterval time.Duration
 	maxUploadBytes       int64
 	log                  *slog.Logger
+	isReady              func() bool
+	metrics              WebhookMetrics
 }
 
 // NewServer constrói o servidor HTTP com as dependências necessárias.
@@ -202,5 +211,7 @@ func NewServer(deps ServerDeps) *Server {
 		sseHeartbeatInterval: heartbeatInterval,
 		maxUploadBytes:       maxBytes,
 		log:                  deps.Log,
+		isReady:              deps.IsReady,
+		metrics:              deps.Metrics,
 	}
 }

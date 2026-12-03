@@ -15,6 +15,7 @@ import (
 	"github.com/joao-accioly/artisan-store/api/internal/http/middleware"
 	"github.com/joao-accioly/artisan-store/api/internal/http/oapi"
 	"github.com/joao-accioly/artisan-store/api/internal/http/response"
+	"github.com/joao-accioly/artisan-store/api/internal/platform/metrics"
 	"github.com/joao-accioly/artisan-store/api/internal/realtime"
 	"github.com/joao-accioly/artisan-store/api/internal/security"
 )
@@ -37,6 +38,8 @@ type RouterDeps struct {
 	SSEHeartbeatInterval time.Duration
 	MaxUploadBytes       int64
 	UploadHandler        http.Handler
+	IsReady              func() bool
+	Metrics              *metrics.Registry
 }
 
 // NewRouter monta o roteador principal chi com middlewares globais, tratamento de erros
@@ -48,6 +51,9 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 	r.Use(middleware.TrustedProxyRealIP(cfg.TrustedProxies))
 	r.Use(middleware.SecurityHeaders(cfg.IsProduction()))
 	r.Use(middleware.Logger(log))
+	if deps.Metrics != nil {
+		r.Use(middleware.Metrics(deps.Metrics))
+	}
 	r.Use(middleware.Recoverer(log))
 	r.Use(middleware.CORS(cfg.AllowedOrigins))
 	r.Use(middleware.RateLimitForPaths(cfg.RateLimitRPM, log, isRateLimitedAPIRoute))
@@ -72,6 +78,15 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 		r.Handle("/uploads/*", deps.UploadHandler)
 	}
 
+	if deps.Metrics != nil && cfg.MetricsEnabled {
+		r.With(middleware.MetricsBearerAuth(cfg.MetricsAuthToken, log)).Get("/metrics", deps.Metrics.Handler().ServeHTTP)
+	}
+
+	var webhookMetrics handler.WebhookMetrics
+	if deps.Metrics != nil {
+		webhookMetrics = deps.Metrics
+	}
+
 	srv := handler.NewServer(handler.ServerDeps{
 		DB:                   deps.DB,
 		Auth:                 deps.Auth,
@@ -87,6 +102,8 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 		SSEHeartbeatInterval: deps.SSEHeartbeatInterval,
 		MaxUploadBytes:       deps.MaxUploadBytes,
 		Log:                  log,
+		IsReady:              deps.IsReady,
+		Metrics:              webhookMetrics,
 	})
 
 	strictMiddlewares := []oapi.StrictMiddlewareFunc{
@@ -116,7 +133,7 @@ func NewRouter(cfg *config.Config, log *slog.Logger, deps RouterDeps) http.Handl
 }
 
 func isRateLimitedAPIRoute(r *http.Request) bool {
-	if r.URL.Path == "/healthz" {
+	if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" || r.URL.Path == "/metrics" {
 		return false
 	}
 	if strings.HasPrefix(r.URL.Path, "/uploads/") {

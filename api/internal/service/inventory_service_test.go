@@ -160,6 +160,15 @@ func TestInventoryService_ValidationAndRBAC_Unit(t *testing.T) {
 
 		_, _, err = svc.ListStockMovements(ctx, service.StockMovementFilter{}, 1, 101)
 		assertServiceDomainCode(t, err, domain.CodeValidation)
+
+		_, _, err = svc.ListSuppliers(ctx, nil, nil, 1, 101)
+		assertServiceDomainCode(t, err, domain.CodeValidation)
+
+		_, _, err = svc.ListMaterials(ctx, service.MaterialListFilter{}, 1, 101)
+		assertServiceDomainCode(t, err, domain.CodeValidation)
+
+		_, _, err = svc.ListProductionBatches(ctx, nil, 1, 101)
+		assertServiceDomainCode(t, err, domain.CodeValidation)
 	})
 
 	t.Run("CreateStockMovement RBAC and field validation", func(t *testing.T) {
